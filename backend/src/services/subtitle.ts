@@ -61,6 +61,20 @@ export function extractDialogueFromDescription(description?: string | null): Dia
     }
   }
 
+  // 3. 兼容标准分场剧本无引号格式：角色名：（表情/状态）台词内容
+  const screenplayCueRe = /^([^\s，。！？；：、【】\[\]()（）「」“”"'#]{1,16})\s*[（(][^）)]{1,40}[）)]\s*[：:]\s*([^「“"\n]+)$/gmu
+  for (const m of description.matchAll(screenplayCueRe)) {
+    const speaker = m[1]?.trim()
+    const text = m[2]?.trim()
+    if (!speaker || !text) continue
+    if (/^(镜头\d+|画面|动作|环境|氛围|音效|BGM|景别|人物|角色|出场角色|旁白|画外音|OS|VO)$/i.test(speaker)) continue
+    const key = `${speaker}:${text}`
+    if (!seen.has(key) && ![...seen].some(k => k.endsWith(`:${text}`))) {
+      seen.add(key)
+      segments.push({ speaker, text })
+    }
+  }
+
   return segments
 }
 

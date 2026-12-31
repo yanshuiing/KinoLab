@@ -5,6 +5,16 @@ import { success, badRequest, notFound, created, now, parsePositiveId } from '..
 import { toSnakeCase, toSnakeCaseArray } from '../utils/transform.js'
 import { serializeCharactersWithStylings } from '../services/character-stylings.js'
 
+function safeParseArray(raw: string | null | undefined): any[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 const app = new Hono()
 
 // GET /dramas - List dramas
@@ -89,7 +99,7 @@ app.get('/', async (c) => {
     const scns = scenesByDrama.get(drama.id) || []
     return {
       ...toSnakeCase(drama),
-      tags: drama.tags ? JSON.parse(drama.tags) : [],
+      tags: safeParseArray(drama.tags),
       total_episodes: eps.length,
       episodes: eps,
       characters: chars,
@@ -158,7 +168,7 @@ app.get('/:id', async (c) => {
 
   return success(c, {
     ...toSnakeCase(drama),
-    tags: drama.tags ? JSON.parse(drama.tags) : [],
+    tags: safeParseArray(drama.tags),
     episodes: toSnakeCaseArray(eps),
     characters: await serializeCharactersWithStylings(chars),
     scenes: toSnakeCaseArray(scns),

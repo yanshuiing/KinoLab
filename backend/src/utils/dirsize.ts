@@ -2,7 +2,7 @@
  * 数据目录占用统计 + 磁盘剩余空间
  *
  * - dirUsage：单次异步递归 walk（fs.promises，不阻塞事件循环），按相对路径归桶
- * - 数据库文件（huobao.sqlite3/-wal/-shm）不在 walk 中重复计数，单独 stat
+ * - 数据库文件（kinolab.sqlite3 / 旧库 huobao.sqlite3）不在 walk 中重复计数，单独 stat
  *   （server 模式 STORAGE_PATH 覆盖时 SQLITE_PATH 可能位于数据根之外）
  */
 import type { Dirent } from 'fs'
@@ -68,6 +68,10 @@ export async function dirUsage(dataRoot: string, sqlitePath: string): Promise<Us
       const sub = parts[1]
       if (sub === 'images' || sub === 'videos' || sub === 'merged' || sub === 'uploads' || sub === 'temp') {
         add(sub, size)
+        return
+      }
+      if (sub === 'qc') {
+        add('temp', size)
         return
       }
     }

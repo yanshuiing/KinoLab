@@ -9,6 +9,16 @@ import { getFiremuxPricingSnapshot, isFiremuxBaseUrl } from '../services/firemux
 import { assertSafeProbeUrl, SsrfBlockedError } from '../utils/ssrf-guard.js'
 import { redactUrl, logTaskError, logTaskProgress, logTaskSuccess } from '../utils/task-logger.js'
 
+function safeParseJsonArray(raw: string | null | undefined): any[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 const app = new Hono()
 
 /** 脱敏 API Key：保留前缀与后 4 位供核对，不向客户端下发明文密钥 */
@@ -36,7 +46,7 @@ function withParsedFields(r: any) {
     has_api_key: hasApiKey,
     api_key_masked: maskApiKey(r.apiKey),
     is_firemux: isFiremuxBaseUrl(r.baseUrl),
-    model: r.model ? JSON.parse(r.model) : [],
+    model: safeParseJsonArray(r.model),
     temperature: parseConfigTemperature(r.settings),
   }
 }
@@ -397,7 +407,7 @@ aiProviders.get('/', async (c) => {
   const rows = await db.select().from(schema.aiServiceProviders)
   const parsed = rows.map(r => ({
     ...toSnakeCase(r),
-    preset_models: r.presetModels ? JSON.parse(r.presetModels) : [],
+    preset_models: safeParseJsonArray(r.presetModels),
   }))
   return success(c, parsed)
 })
