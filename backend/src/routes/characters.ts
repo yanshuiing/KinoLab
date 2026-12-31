@@ -12,7 +12,7 @@ import { getDramaStylePrompt } from '../services/style-preset.js'
 import { ensureCharacterFinalPrompt, ensureCharacterStylingFinalPrompt } from '../services/final-prompt.js'
 import { buildAnchoredStylingImagePrompt,
   prepareDualFaceReferences, getStylingsByCharacterIds } from '../services/character-stylings.js'
-import { logTaskError, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
+import { logTaskError, logTaskProgress, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
 const app = new Hono()
 const CHARACTER_IMAGE_SIZE = '1920x1080'
@@ -89,14 +89,14 @@ app.post('/', async (c) => {
 function characterImagePrompt(char: typeof schema.characters.$inferSelect, stylePrompt = '') {
   return [
     stylePrompt || '',
+    '角色设定参考图，左侧为正脸特写，右侧并列展示正面、90度侧面、背面三张等高全身视图',
+    '特写与全身视图都是同一角色，全身入镜，中性A字站姿，三张全身视图等高并排、头顶脚底对齐',
     char.name,
-    char.appearance || char.description || '人物立绘',
+    char.appearance || char.description || '角色形象',
     char.styling || '',
-    '16:9 横版角色定妆照',
-    '半身角色海报构图',
-    '正面',
-    '高质量',
-    '白色背景',
+    '正脸特写与三个全身视图的脸、发型和服装完全一致',
+    '自然毛孔肌理与真实织物纹理，避免塑料感皮肤',
+    '纯白背景，柔和均匀棚拍光，无文字无水印',
   ].filter(Boolean).join(', ')
 }
 
@@ -107,14 +107,14 @@ function characterStylingImagePrompt(
 ) {
   return [
     stylePrompt || '',
+    '角色设定参考图，左侧为正脸特写，右侧并列展示正面、90度侧面、背面三张等高全身视图',
+    '特写与全身视图都是同一角色，全身入镜，中性A字站姿，三张全身视图等高并排、头顶脚底对齐',
     `${char.name}（${stylingCard.name}）`,
-    char.appearance || char.description || '人物立绘',
+    char.appearance || char.description || '角色形象',
     stylingCard.styling || '',
-    '16:9 横版角色定妆照',
-    '半身角色海报构图',
-    '正面',
-    '高质量',
-    '白色背景',
+    '正脸特写与三个全身视图的脸、发型和服装完全一致',
+    '自然毛孔肌理与真实织物纹理，避免塑料感皮肤',
+    '纯白背景，柔和均匀棚拍光，无文字无水印',
   ].filter(Boolean).join(', ')
 }
 
@@ -155,6 +155,9 @@ app.post('/:id/generate-image', async (c) => {
 
   const stylePrompt = await getDramaStylePrompt(char.dramaId)
   const finalPrompt = await ensureCharacterFinalPrompt(char, ep.id, false, { model: body.text_model, configId: body.text_config_id ?? undefined })
+  if (!finalPrompt) {
+    logTaskProgress('CharacterImage', 'fallback-turnaround-prompt', { characterId: id, episodeId: ep.id })
+  }
   const prompt = finalPrompt || characterImagePrompt(char, stylePrompt)
   try {
     logTaskStart('CharacterImage', 'generate', { characterId: id, episodeId: ep.id, dramaId: char.dramaId })
@@ -204,6 +207,9 @@ app.post('/batch-generate-images', async (c) => {
     if (!char || char.deletedAt) continue
     if (!char.imageUrl) {
       const finalPrompt = await ensureCharacterFinalPrompt(char, ep.id, false, { model: body.text_model, configId: body.text_config_id ?? undefined })
+      if (!finalPrompt) {
+        logTaskProgress('CharacterImage', 'batch-fallback-turnaround-prompt', { characterId: cid, episodeId: ep.id })
+      }
       const prompt = finalPrompt || characterImagePrompt(char, stylePrompt)
       try {
         const genId = await generateImage({ characterId: cid, dramaId: char.dramaId, prompt, model: body.model, size: CHARACTER_IMAGE_SIZE, configId: body.config_id ?? ep.imageConfigId ?? undefined })
@@ -215,6 +221,9 @@ app.post('/batch-generate-images', async (c) => {
       for (const st of stylings) {
         if (st.imageUrl) continue
         const stFinalPrompt = await ensureCharacterStylingFinalPrompt(char, st, ep.id, false, { model: body.text_model, configId: body.text_config_id ?? undefined })
+        if (!stFinalPrompt) {
+          logTaskProgress('CharacterStylingImage', 'batch-fallback-turnaround-prompt', { characterId: cid, stylingId: st.id, episodeId: ep.id })
+        }
         const rawPrompt = stFinalPrompt || characterStylingImagePrompt(char, st, stylePrompt)
         const hasBasePortrait = Boolean(char.imageUrl?.trim())
         const prompt = buildAnchoredStylingImagePrompt(rawPrompt, hasBasePortrait)
@@ -379,6 +388,9 @@ app.post('/:id/stylings/:stylingId/generate-image', async (c) => {
     model: body.text_model,
     configId: body.text_config_id ?? undefined,
   })
+  if (!finalPrompt) {
+    logTaskProgress('CharacterStylingImage', 'fallback-turnaround-prompt', { characterId: charId, stylingId, episodeId: ep.id })
+  }
   const basePrompt = finalPrompt || characterStylingImagePrompt(char, card, stylePrompt)
   const hasBasePortrait = Boolean(char.imageUrl?.trim())
   const prompt = buildAnchoredStylingImagePrompt(basePrompt, hasBasePortrait)

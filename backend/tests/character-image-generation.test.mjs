@@ -9,7 +9,7 @@ test('character image generation uses 16:9 asset size', () => {
   const source = read('src/routes/characters.ts')
 
   assert.match(source, /CHARACTER_IMAGE_SIZE = '1920x1080'/)
-  assert.match(source, /16:9 横版角色定妆照/)
-  assert.match(source, /半身角色海报构图/)
+  assert.match(source, /左侧为正脸特写，右侧并列展示正面、90度侧面、背面三张等高全身视图/)
+  assert.match(source, /中性A字站姿，三张全身视图等高并排、头顶脚底对齐/)
   assert.match(source, /size: CHARACTER_IMAGE_SIZE/)
 })
