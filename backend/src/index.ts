@@ -132,5 +132,8 @@ if ('requestTimeout' in server) {
 // 后台预热已启用 Firemux 渠道的价格缓存（不阻塞启动）
 void db.select({ baseUrl: schema.aiServiceConfigs.baseUrl, isActive: schema.aiServiceConfigs.isActive })
   .from(schema.aiServiceConfigs)
-  .then(rows => warmupFiremuxCatalog(rows.filter(r => r.isActive).map(r => r.baseUrl)))
+  .then(rows => {
+    const fmUrls = rows.filter(r => r.isActive && /firemux/i.test(r.baseUrl || '')).map(r => r.baseUrl)
+    if (fmUrls.length) return warmupFiremuxCatalog(fmUrls)
+  })
   .catch(() => {})

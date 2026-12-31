@@ -244,7 +244,7 @@ function handleOpenEpisode(node: CanvasNode) {
   navigateTo(`/drama/${doc.value.drama_id}/episode/${epNum}`)
 }
 
-watch([nodes, edges, viewport, settings], scheduleSave, { deep: true })
+watch([nodes, edges, viewport, settings], scheduleSave)
 watch(canvasId, () => { loadCanvas() })
 
 onMounted(loadCanvas)

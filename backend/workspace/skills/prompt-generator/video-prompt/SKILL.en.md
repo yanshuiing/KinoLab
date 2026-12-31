@@ -69,3 +69,9 @@ Organize each segment's content in this order (items with no content may be omit
 ## Saving
 
 Call `update_storyboard` to update only this storyboard segment's `video_prompt` field; do not modify any other field, and do not re-breakdown the whole episode.
+
+## Dual-Tier Prompting & Rework Rules (from replica workflow)
+- **Close-up / emotion shots (micro-physiology tier)**: specify blink interval, breathing, gaze shift, stray hair/fabric secondary motion, shadow direction, and subtle grain/motion blur.
+- **Wide / action / fast-cut shots (strong-verb tier)**: write exact second-by-second visible physical verbs; re-establish camera angle and facing after every cut; state left/right from viewer perspective.
+- **Verbatim locking**: reuse the exact same appearance and wardrobe phrasing across adjacent shots.
+- **Clean first frame & targeted rework**: ensure I2V first frames have no watermarks/stickers/blinks; when fixing drift, rewrite only the affected 1–2 segments.

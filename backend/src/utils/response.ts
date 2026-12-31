@@ -23,3 +23,10 @@ export function serverError(c: Context, message = '服务器内部错误') {
 export function now() {
   return new Date().toISOString()
 }
+
+/** 解析正整数路由参数，非法值（NaN / 0 / 负数 / 小数）返回 null */
+export function parsePositiveId(raw: string | undefined): number | null {
+  if (!raw || !/^\d+$/.test(raw.trim())) return null
+  const n = Number(raw.trim())
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}

@@ -17,3 +17,9 @@ Formatted-script format:
 - Each scene covers 30-60 seconds of content
 
 Note: you must do the rewriting work yourself — do not just return instructions. After reading the content, directly output the rewritten result and save it.
+
+Short-drama quality rules:
+- Include a cast line immediately under every scene header (`Cast: A, B`).
+- Keep dialogue logically responsive (never twist literal words just to bicker, no stalling loops on the same refusal).
+- Keep dialogue and actions consistent; show visible motivation for any contrast.
+- Ban abstract psychological clichés; write visible actions, props, and sounds only.

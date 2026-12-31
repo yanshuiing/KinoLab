@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
-import { and, eq, inArray, isNull, desc } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, desc, like } from 'drizzle-orm'
 import { db, getInsertId, schema } from '../db/index.js'
-import { success, badRequest, notFound, created, now } from '../utils/response.js'
+import { success, badRequest, notFound, created, now, parsePositiveId } from '../utils/response.js'
 import { toSnakeCase, toSnakeCaseArray } from '../utils/transform.js'
 import { serializeCharactersWithStylings } from '../services/character-stylings.js'
 
@@ -16,16 +16,17 @@ app.get('/', async (c) => {
   const status = c.req.query('status')
   const keyword = c.req.query('keyword')
 
-  const allRows = await db.select().from(schema.dramas)
-    .where(isNull(schema.dramas.deletedAt))
+  const conditions = [isNull(schema.dramas.deletedAt)]
+  if (status) conditions.push(eq(schema.dramas.status, status))
+  if (keyword && keyword.trim()) conditions.push(like(schema.dramas.title, `%${keyword.trim()}%`))
+  const whereClause = and(...conditions)
+
+  const [{ total }] = await db.select({ total: count() }).from(schema.dramas).where(whereClause)
+  const items = await db.select().from(schema.dramas)
+    .where(whereClause)
     .orderBy(desc(schema.dramas.updatedAt))
-  let filtered = allRows
-
-  if (status) filtered = filtered.filter(d => d.status === status)
-  if (keyword) filtered = filtered.filter(d => d.title.includes(keyword))
-
-  const total = filtered.length
-  const items = filtered.slice((page - 1) * pageSize, page * pageSize)
+    .limit(pageSize)
+    .offset((page - 1) * pageSize)
 
   // 批量聚合当前页剧目的轻量集/角色/场景摘要（3 次 IN 查询替代 4*N 次 N+1，并省略剧本大正文与软删除记录）
   const dramaIds = items.map(d => d.id)
@@ -141,7 +142,8 @@ app.get('/stats', async (c) => {
 
 // GET /dramas/:id - Get drama detail
 app.get('/:id', async (c) => {
-  const id = Number(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
+  if (!id) return badRequest(c, '无效的剧目 ID')
   const [drama] = await db.select().from(schema.dramas).where(eq(schema.dramas.id, id))
   if (!drama) return notFound(c, '剧本不存在')
 
@@ -166,7 +168,8 @@ app.get('/:id', async (c) => {
 
 // PUT /dramas/:id - Update drama
 app.put('/:id', async (c) => {
-  const id = Number(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
+  if (!id) return badRequest(c, '无效的剧目 ID')
   const body = await c.req.json()
   const updates: Record<string, any> = { updatedAt: now() }
   if (body.title !== undefined) updates.title = body.title
@@ -183,23 +186,38 @@ app.put('/:id', async (c) => {
 
 // DELETE /dramas/:id - Soft delete
 app.delete('/:id', async (c) => {
-  const id = Number(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
+  if (!id) return badRequest(c, '无效的剧目 ID')
   await db.update(schema.dramas).set({ deletedAt: now() }).where(eq(schema.dramas.id, id))
   return success(c)
 })
 
 // PUT /dramas/:id/characters - Save characters
 app.put('/:id/characters', async (c) => {
-  const dramaId = Number(c.req.param('id'))
+  const dramaId = parsePositiveId(c.req.param('id'))
+  if (!dramaId) return badRequest(c, '无效的剧目 ID')
   const body = await c.req.json()
-  const chars = body.characters || []
+  const chars = Array.isArray(body.characters) ? body.characters : []
   const ts = now()
 
   for (const char of chars) {
+    if (!char || typeof char !== 'object') continue
+    const safeFields: Record<string, any> = {}
+    if (typeof char.name === 'string') safeFields.name = char.name
+    if (char.role !== undefined) safeFields.role = char.role
+    if (char.description !== undefined) safeFields.description = char.description
+    if (char.appearance !== undefined) safeFields.appearance = char.appearance
+    if (char.styling !== undefined) safeFields.styling = char.styling
+    if (char.personality !== undefined) safeFields.personality = char.personality
+    if (char.sortOrder !== undefined || char.sort_order !== undefined) safeFields.sortOrder = char.sortOrder ?? char.sort_order
     if (char.id) {
-      await db.update(schema.characters).set({ ...char, updatedAt: ts }).where(eq(schema.characters.id, char.id))
-    } else {
-      await db.insert(schema.characters).values({ ...char, dramaId, createdAt: ts, updatedAt: ts })
+      const charId = parsePositiveId(String(char.id))
+      if (!charId) continue
+      await db.update(schema.characters)
+        .set({ ...safeFields, updatedAt: ts })
+        .where(and(eq(schema.characters.id, charId), eq(schema.characters.dramaId, dramaId)))
+    } else if (safeFields.name) {
+      await db.insert(schema.characters).values({ ...safeFields, name: safeFields.name, dramaId, createdAt: ts, updatedAt: ts })
     }
   }
   return success(c)
@@ -207,20 +225,35 @@ app.put('/:id/characters', async (c) => {
 
 // PUT /dramas/:id/episodes - Save episodes
 app.put('/:id/episodes', async (c) => {
-  const dramaId = Number(c.req.param('id'))
+  const dramaId = parsePositiveId(c.req.param('id'))
+  if (!dramaId) return badRequest(c, '无效的剧目 ID')
   const body = await c.req.json()
-  const episodes = body.episodes || []
+  const episodes = Array.isArray(body.episodes) ? body.episodes : []
   const ts = now()
 
   for (const ep of episodes) {
+    if (!ep || typeof ep !== 'object') continue
+    const safeFields: Record<string, any> = {}
+    if (typeof ep.title === 'string') safeFields.title = ep.title
+    if (ep.content !== undefined) safeFields.content = ep.content
+    if (ep.scriptContent !== undefined || ep.script_content !== undefined) safeFields.scriptContent = ep.scriptContent ?? ep.script_content
+    if (ep.description !== undefined) safeFields.description = ep.description
+    if (ep.status !== undefined) safeFields.status = ep.status
+    if (ep.duration !== undefined) safeFields.duration = ep.duration
+    if (ep.resolution !== undefined && ['480p', '720p', '1080p'].includes(ep.resolution)) safeFields.resolution = ep.resolution
+    if (ep.episode_number !== undefined || ep.episodeNumber !== undefined) safeFields.episodeNumber = Number(ep.episode_number ?? ep.episodeNumber) || 1
     if (ep.id) {
-      await db.update(schema.episodes).set({ ...ep, updatedAt: ts }).where(eq(schema.episodes.id, ep.id))
+      const epId = parsePositiveId(String(ep.id))
+      if (!epId) continue
+      await db.update(schema.episodes)
+        .set({ ...safeFields, updatedAt: ts })
+        .where(and(eq(schema.episodes.id, epId), eq(schema.episodes.dramaId, dramaId)))
     } else {
       await db.insert(schema.episodes).values({
-        ...ep,
+        ...safeFields,
         dramaId,
-        episodeNumber: ep.episode_number || ep.episodeNumber || 1,
-        title: ep.title || '未命名',
+        episodeNumber: safeFields.episodeNumber || 1,
+        title: safeFields.title || '未命名',
         createdAt: ts,
         updatedAt: ts,
       })

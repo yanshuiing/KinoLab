@@ -24,7 +24,7 @@ app.get('/:id/diagnostics', async c => {
   return success(c, { id: task.id, upstreamTaskId: task.taskId, provider: task.provider, model: task.model,
     status: task.status, stage: task.stage, errorCode: task.errorCode, error: safeTaskError(task.errorMsg),
     hasResult: !!task.resultUrl, hasLocalFile: !!task.localPath, createdAt: task.createdAt, updatedAt: task.updatedAt,
-    version: process.env.HUOBAO_VERSION || 'development' })
+    version: process.env.KINOLAB_VERSION || process.env.HUOBAO_VERSION || 'development' })
 })
 
 type TaskType = 'image' | 'video'

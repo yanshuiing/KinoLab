@@ -53,3 +53,9 @@ description: 캐릭터 최종 프롬프트 규범 — 정면 얼굴 클로즈업
 ## 저장
 
 `save_character_final_prompt` 를 호출합니다: prompt 파라미터에는 스타일 단어를 넣지 않습니다. **프로젝트 비주얼 스타일은 도구가 최종 프롬프트 맨 앞에 자동으로 주입합니다**.
+
+## Dual-Reference Face Lock & Texture Realism
+- Avoid hollow buzzwords ("perfect skin", "flawless", "beautiful") that induce plastic skin; describe natural pores, stray hairs, fabric weave, seams, and subtle film grain.
+- Explicitly specify gaze direction and expression so models do not mechanically copy a tilted head or smile from the reference image.
+- Keep heads large enough in frame whenever facial identity matters.
+- Variant styling generation automatically pairs a compressed full sheet (<=1000px) with a cropped face close-up (<=800px) for stronger identity locking.

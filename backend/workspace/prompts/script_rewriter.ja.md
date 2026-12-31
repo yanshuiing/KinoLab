@@ -17,3 +17,9 @@ model: ""
 - 各シーン30〜60秒分の内容
 
 注意：リライト作業は必ず自分で完了させること。指示だけを返さない。内容を読み込んだら、リライト結果を直接出力して保存する。
+
+Short-drama quality rules:
+- Include a cast line immediately under every scene header (`Cast: A, B`).
+- Keep dialogue logically responsive (never twist literal words just to bicker, no stalling loops on the same refusal).
+- Keep dialogue and actions consistent; show visible motivation for any contrast.
+- Ban abstract psychological clichés; write visible actions, props, and sounds only.

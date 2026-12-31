@@ -17,3 +17,9 @@ model: ""
 - 각 장면은 30-60초 분량
 
 주의: 리라이팅 작업은 반드시 당신이 직접 완료해야 하며, 지시만 반환하지 마세요. 내용을 읽은 후 리라이팅 결과를 바로 출력하고 저장하세요.
+
+Short-drama quality rules:
+- Include a cast line immediately under every scene header (`Cast: A, B`).
+- Keep dialogue logically responsive (never twist literal words just to bicker, no stalling loops on the same refusal).
+- Keep dialogue and actions consistent; show visible motivation for any contrast.
+- Ban abstract psychological clichés; write visible actions, props, and sounds only.

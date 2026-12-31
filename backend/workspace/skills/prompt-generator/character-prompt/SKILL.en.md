@@ -55,3 +55,9 @@ Convert the character's personality traits into outward bearing and expression d
 ## Saving
 
 Call `save_character_final_prompt`: the prompt parameter contains no style words — **the project's visual style is automatically injected by the tool at the very front of the final prompt**.
+
+## Dual-Reference Face Lock & Texture Realism
+- Avoid hollow buzzwords ("perfect skin", "flawless", "beautiful") that induce plastic skin; describe natural pores, stray hairs, fabric weave, seams, and subtle film grain.
+- Explicitly specify gaze direction and expression so models do not mechanically copy a tilted head or smile from the reference image.
+- Keep heads large enough in frame whenever facial identity matters.
+- Variant styling generation automatically pairs a compressed full sheet (<=1000px) with a cropped face close-up (<=800px) for stronger identity locking.

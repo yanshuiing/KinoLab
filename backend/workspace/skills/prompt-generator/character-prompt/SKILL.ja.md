@@ -53,3 +53,9 @@ description: キャラクター最終プロンプト仕様 — 正面顔クロ�
 ## 保存
 
 `save_character_final_prompt` を呼び出す：prompt パラメータにスタイル語を含めない。**プロジェクトのビジュアルスタイルはツールが最終プロンプトの先頭へ自動注入する**。
+
+## Dual-Reference Face Lock & Texture Realism
+- Avoid hollow buzzwords ("perfect skin", "flawless", "beautiful") that induce plastic skin; describe natural pores, stray hairs, fabric weave, seams, and subtle film grain.
+- Explicitly specify gaze direction and expression so models do not mechanically copy a tilted head or smile from the reference image.
+- Keep heads large enough in frame whenever facial identity matters.
+- Variant styling generation automatically pairs a compressed full sheet (<=1000px) with a cropped face close-up (<=800px) for stronger identity locking.

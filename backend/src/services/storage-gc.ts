@@ -20,7 +20,7 @@ export interface OrphanScanOptions {
 
 export interface OrphanFileItem {
   relativePath: string
-  bucket: 'images' | 'videos' | 'merged' | 'uploads' | 'temp'
+  bucket: 'images' | 'images/refs' | 'videos' | 'merged' | 'uploads' | 'temp' | 'qc'
   sizeBytes: number
   mtimeMs: number
 }
@@ -138,6 +138,25 @@ export async function collectActiveMediaReferences(keepRecentTaskDays = 7): Prom
     addRefWithCompanions(a.localPath, refs)
   }
 
+  // 保护无限画布节点与缩略图引用的自由上传/拆解媒体，避免误删
+  const activeCanvases = await db.select().from(schema.canvases).where(isNull(schema.canvases.deletedAt))
+  for (const cv of activeCanvases) {
+    addRefWithCompanions(cv.thumbnail, refs)
+    if (cv.nodesJson) {
+      try {
+        const parsedNodes = JSON.parse(cv.nodesJson)
+        if (Array.isArray(parsedNodes)) {
+          for (const node of parsedNodes) {
+            addRefWithCompanions(node?.mediaUrl, refs)
+            addRefWithCompanions(node?.thumbnail, refs)
+            addRefWithCompanions(node?.meta?.imageUrl, refs)
+            addRefWithCompanions(node?.meta?.videoUrl, refs)
+          }
+        }
+      } catch { /* ignore malformed graph JSON */ }
+    }
+  }
+
   // 保护运行中任务，以及保留期内供分镜历史抽卡切换的任务产物
   const cutoffIso = keepRecentTaskDays > 0
     ? new Date(Date.now() - keepRecentTaskDays * 86_400_000).toISOString()
@@ -156,7 +175,7 @@ export async function collectActiveMediaReferences(keepRecentTaskDays = 7): Prom
   return refs
 }
 
-const TARGET_BUCKETS = ['images', 'videos', 'merged', 'uploads', 'temp'] as const
+const TARGET_BUCKETS = ['images', 'images/refs', 'videos', 'merged', 'uploads', 'temp', 'qc'] as const
 
 export async function scanOrphanedMedia(options: OrphanScanOptions = {}): Promise<OrphanScanResult> {
   const minAgeMs = options.minAgeMs ?? 24 * 3_600_000 // 默认 24 小时宽限期

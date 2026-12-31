@@ -69,3 +69,9 @@ description: 비디오 프롬프트 규범 — 스토리보드 구간 내용을 
 ## 저장
 
 `update_storyboard` 를 호출해 해당 스토리보드 구간의 `video_prompt` 필드만 갱신합니다. 다른 필드를 변경하지 말고, 전체 화를 다시 분할하지 마세요.
+
+## Dual-Tier Prompting & Rework Rules (from replica workflow)
+- **Close-up / emotion shots (micro-physiology tier)**: specify blink interval, breathing, gaze shift, stray hair/fabric secondary motion, shadow direction, and subtle grain/motion blur.
+- **Wide / action / fast-cut shots (strong-verb tier)**: write exact second-by-second visible physical verbs; re-establish camera angle and facing after every cut; state left/right from viewer perspective.
+- **Verbatim locking**: reuse the exact same appearance and wardrobe phrasing across adjacent shots.
+- **Clean first frame & targeted rework**: ensure I2V first frames have no watermarks/stickers/blinks; when fixing drift, rewrite only the affected 1–2 segments.

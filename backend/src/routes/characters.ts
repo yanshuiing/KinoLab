@@ -214,7 +214,9 @@ app.post('/batch-generate-images', async (c) => {
       try {
         const genId = await generateImage({ characterId: cid, dramaId: char.dramaId, prompt, model: body.model, size: CHARACTER_IMAGE_SIZE, configId: body.config_id ?? ep.imageConfigId ?? undefined })
         results.push(genId)
-      } catch {}
+      } catch (err: any) {
+        logTaskError('CharacterImage', 'batch-item-failed', { characterId: cid, episodeId: ep.id, error: err?.message })
+      }
     }
     if (includeStylings) {
       const stylings = stylingsMap.get(cid) || []
@@ -239,7 +241,9 @@ app.post('/batch-generate-images', async (c) => {
             configId: body.config_id ?? ep.imageConfigId ?? undefined,
           })
           results.push(genId)
-        } catch {}
+        } catch (err: any) {
+          logTaskError('CharacterStylingImage', 'batch-item-failed', { characterId: cid, stylingId: st.id, episodeId: ep.id, error: err?.message })
+        }
       }
     }
   }

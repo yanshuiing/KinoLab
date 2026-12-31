@@ -69,3 +69,9 @@ description: 動画プロンプト仕様 — 絵コンテパラグラフの内�
 ## 保存
 
 `update_storyboard` を呼び出して、その絵コンテパラグラフの `video_prompt` フィールドのみを更新する。他のフィールドは変更せず、話全体を再分解しない。
+
+## Dual-Tier Prompting & Rework Rules (from replica workflow)
+- **Close-up / emotion shots (micro-physiology tier)**: specify blink interval, breathing, gaze shift, stray hair/fabric secondary motion, shadow direction, and subtle grain/motion blur.
+- **Wide / action / fast-cut shots (strong-verb tier)**: write exact second-by-second visible physical verbs; re-establish camera angle and facing after every cut; state left/right from viewer perspective.
+- **Verbatim locking**: reuse the exact same appearance and wardrobe phrasing across adjacent shots.
+- **Clean first frame & targeted rework**: ensure I2V first frames have no watermarks/stickers/blinks; when fixing drift, rewrite only the affected 1–2 segments.
