@@ -3477,7 +3477,7 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   white-space: nowrap;
   overflow: hidden;
 }
-.video-task-loc { color: var(--text-2); }
+.video-task-loc { color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .video-task-sep { color: var(--text-3); opacity: 0.5; }
 .video-task-state {
   display: inline-flex;

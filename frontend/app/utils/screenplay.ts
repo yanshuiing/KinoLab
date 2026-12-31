@@ -29,6 +29,7 @@ const ALT_SCENE_RE = /^(?:第\s*(\d+)\s*场|场景\s*(\d+))[·\s|—-]+(.+)$/
 const CAST_LINE_RE = /^(?:人物|角色|出场角色|出场人物)\s*[：:]\s*(.+)$/
 const VO_LINE_RE = /^(?:旁白|画外音|OS|VO)\s*[：:]\s*(.+)$/i
 const DIALOGUE_RE = /^([^\s:：()（）]{1,16})\s*(?:[（(]([^）)]{1,40})[）)])?\s*[：:]\s*(?:[（(]([^）)]{1,40})[）)])?\s*(.+)$/
+const METADATA_LABEL_RE = /^(?:类型|题材|风格|章节|状态|字数|字数统计|时间|地点|编剧|导演|集数|标题|简介|梗概|备注|说明|时长|景别|机位|氛围|道具|光影|色调|视角|画幅|模型|日期|作者|主角|主线|主题|基调|受众|标签|版本|更新|人物|角色|出场角色|出场人物)$/
 
 function estimateLineSeconds(text: string, isDialogue: boolean): number {
   const len = text.replace(/\s+/g, '').length
@@ -139,7 +140,7 @@ export function parseScreenplay(raw: string): ParsedScreenplay {
       const cue = [mDlg[2], mDlg[3]].filter(Boolean).map(s => s!.trim()).join(' · ')
       const dlg = mDlg[4]!.trim()
       // 跳过纯时间标记如 "10:30：..." 与 URL
-      if (!/^\d+$/.test(speaker) && !/^https?$/i.test(speaker) && dlg) {
+      if (!/^\d+$/.test(speaker) && !/^https?$/i.test(speaker) && !METADATA_LABEL_RE.test(speaker) && dlg) {
         const sc = ensureScene()
         sc.blocks.push({ kind: 'dialogue', speaker, cue, text: dlg })
         if (!sc.cast.includes(speaker)) sc.cast.push(speaker)

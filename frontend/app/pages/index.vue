@@ -759,8 +759,8 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
   overflow: hidden;
   white-space: nowrap;
 }
-.style-dot-label { color: var(--accent-text); font-weight: 600; }
-.caption-sep { color: var(--text-3); }
+.style-dot-label { color: var(--accent-text); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.caption-sep { color: var(--text-3); flex-shrink: 0; }
 
 /* Skeleton */
 .skeleton-card { border-radius: var(--radius-lg); background: var(--surface-raised); border: 1px solid var(--border); overflow: hidden; }

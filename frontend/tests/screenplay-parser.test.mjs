@@ -57,3 +57,21 @@ test('screenplay reader & scrollable flex-column items prevent vertical shrinkin
   }
   assert.match(cssSrc, /\.script-blueprint-stage\s*\{[^}]*justify-content\s*:\s*safe center/, 'blueprint stage should use safe center')
 })
+
+test('screenplay METADATA_LABEL_RE prevents metadata lines from being parsed as dialogue', () => {
+  const match = screenplaySrc.match(/const METADATA_LABEL_RE = (\/.+\/[a-z]*)/)
+  assert.ok(match, 'METADATA_LABEL_RE should exist')
+  const re = eval(match[1])
+  for (const label of ['类型', '风格', '章节', '状态', '编剧', '简介']) {
+    assert.match(label, re, `${label} should be treated as metadata`)
+  }
+  for (const name of ['许知遥', '林小满', '陈默']) {
+    assert.doesNotMatch(name, re, `${name} should remain a valid speaker`)
+  }
+})
+
+test('homepage style-dot-label and video-task-loc truncate with ellipsis', () => {
+  const idx = fs.readFileSync(path.resolve('app/pages/index.vue'), 'utf8')
+  assert.match(idx, /\.style-dot-label\s*\{[^}]*text-overflow\s*:\s*ellipsis/)
+  assert.match(cssSrc, /\.video-task-loc\s*\{[^}]*text-overflow\s*:\s*ellipsis/)
+})
