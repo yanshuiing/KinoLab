@@ -228,9 +228,28 @@ const readStoryboardContext = createTool({
         image_url: p.imageUrl || '',
       }))
 
+    const orderedStoryboards = [...existingStoryboards].sort((a, b) => a.storyboardNumber - b.storyboardNumber)
     const targetStoryboards = targetStoryboardId != null
-      ? existingStoryboards.filter(sb => sb.id === targetStoryboardId)
-      : existingStoryboards
+      ? orderedStoryboards.filter(sb => sb.id === targetStoryboardId)
+      : orderedStoryboards
+    const targetIdx = targetStoryboardId != null
+      ? orderedStoryboards.findIndex(sb => sb.id === targetStoryboardId)
+      : -1
+    const prevSb = targetIdx > 0 ? orderedStoryboards[targetIdx - 1] : null
+    const nextSb = targetIdx >= 0 && targetIdx < orderedStoryboards.length - 1 ? orderedStoryboards[targetIdx + 1] : null
+    const summarizeNeighbor = (sb: typeof orderedStoryboards[number] | null) => {
+      if (!sb) return null
+      return {
+        id: sb.id,
+        shot_number: sb.storyboardNumber,
+        title: sb.title || '',
+        scene_id: sb.sceneId,
+        duration: sb.duration || 0,
+        description: sb.description || '',
+        result: sb.result || '',
+        atmosphere: sb.atmosphere || '',
+      }
+    }
 
     // 批量查询分镜关联（2 次 IN 查询替代 2*N 次 N+1）
     const targetSbIds = targetStoryboards.map(sb => sb.id)
@@ -289,8 +308,13 @@ const readStoryboardContext = createTool({
         episode_number: ep.episodeNumber,
         description: ep.description || '',
       },
-      // 按单镜读取时无需回传整集长剧本，显著降低 Token 消耗与模型耗时
-      ...(targetStoryboardId != null ? {} : { script }),
+      // 按单镜读取时无需回传整集长剧本，仅补充相邻分镜摘要用于承上启下连戏
+      ...(targetStoryboardId != null
+        ? {
+            previous_storyboard: summarizeNeighbor(prevSb),
+            next_storyboard: summarizeNeighbor(nextSb),
+          }
+        : { script }),
       characters,
       scenes,
       props,
