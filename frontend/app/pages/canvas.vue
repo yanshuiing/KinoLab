@@ -18,6 +18,18 @@
         </div>
       </header>
 
+      <div class="cv-toolbar">
+        <label class="cv-search">
+          <Search :size="14" />
+          <input v-model.trim="searchQuery" placeholder="搜索画布名称…" />
+        </label>
+        <div class="seg">
+          <button type="button" class="seg-item" :class="{ active: scopeFilter === 'all' }" @click="scopeFilter = 'all'">全部 ({{ canvases.length }})</button>
+          <button type="button" class="seg-item" :class="{ active: scopeFilter === 'drama' }" @click="scopeFilter = 'drama'">剧目画布</button>
+          <button type="button" class="seg-item" :class="{ active: scopeFilter === 'free' }" @click="scopeFilter = 'free'">自由画布</button>
+        </div>
+      </div>
+
       <div v-if="loading" class="cv-grid">
         <div v-for="i in 6" :key="i" class="cv-skel">
           <div class="cv-skel-cover" />
@@ -28,9 +40,9 @@
         </div>
       </div>
 
-      <div v-else-if="canvases.length" class="cv-grid">
+      <div v-else-if="filteredCanvases.length" class="cv-grid">
         <article
-          v-for="item in canvases"
+          v-for="item in filteredCanvases"
           :key="item.id"
           class="cv-card"
           role="button"
@@ -131,8 +143,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Clapperboard, Plus, Trash2, Workflow } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { Clapperboard, Plus, Search, Trash2, Workflow } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { canvasAPI, dramaAPI } from '~/composables/useApi'
 import { toastError } from '~/composables/useToast'
@@ -140,6 +152,17 @@ import { normalizeMedia } from '~/components/canvas/canvas-utils'
 
 const loading = ref(true)
 const canvases = ref<any[]>([])
+const searchQuery = ref('')
+const scopeFilter = ref<'all' | 'drama' | 'free'>('all')
+const filteredCanvases = computed(() => {
+  const q = searchQuery.value.toLowerCase()
+  return canvases.value.filter((c) => {
+    if (scopeFilter.value === 'drama' && !c.drama_id) return false
+    if (scopeFilter.value === 'free' && c.drama_id) return false
+    if (q && !String(c.title || '').toLowerCase().includes(q)) return false
+    return true
+  })
+})
 const dramas = ref<any[]>([])
 const showDramaPicker = ref(false)
 const generatingFromDrama = ref<number | null>(null)
@@ -277,6 +300,33 @@ onMounted(load)
 .cv-sub { font-size: 13.5px; color: var(--text-2); }
 .cv-hero-actions { display: flex; align-items: center; gap: 10px; }
 
+.cv-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cv-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 240px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-0);
+  color: var(--text-3);
+}
+.cv-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.cv-search input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-0);
+  font-size: 13px;
+}
 .cv-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

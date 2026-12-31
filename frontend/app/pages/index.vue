@@ -6,6 +6,11 @@
         <div class="hero-copy">
           <h1 class="launcher-title">{{ t('index.hero.title') }}</h1>
           <p class="launcher-sub">{{ t('index.hero.sub') }}</p>
+          <div v-if="!loading && dramas.length" class="hero-stats mono">
+            <span class="hero-stat-pill"><b>{{ dramas.length }}</b> {{ t('layout.nav.projects') }}</span>
+            <span class="hero-stat-pill"><b>{{ totalEpisodeCount }}</b> 集</span>
+            <span class="hero-stat-pill"><b>{{ canvasCount }}</b> 画布</span>
+          </div>
         </div>
 
         <div class="head-actions">
@@ -107,8 +112,16 @@
               </AppMenu>
             </div>
 
-            <!-- Hover Context Menu -->
+            <!-- Hover Quick Actions -->
             <div class="more-wrap" @click.stop>
+              <button
+                class="glass-icon-btn cover-more"
+                type="button"
+                :title="t('detail.head.openCanvas')"
+                @click="openDramaCanvas(d)"
+              >
+                <Workflow :size="14" :stroke-width="1.9" />
+              </button>
               <AppMenu
                 :open="activeMenuId === d.id"
                 placement="bottom-end"
@@ -230,6 +243,7 @@ import { startTour, autoTour } from '~/composables/useTour'
 const { t, locale } = useI18n()
 
 const dramas = ref([])
+const canvasCount = ref(0)
 const loading = ref(false)
 const showCreate = ref(false)
 const searchKeyword = ref('')
@@ -354,12 +368,15 @@ const filteredDramas = computed(() => {
   })
 })
 
+const totalEpisodeCount = computed(() => dramas.value.reduce((s, d) => s + (d.episodes?.length || 0), 0))
+
 async function load() {
   loading.value = true
   try {
-    const [res, presets] = await Promise.all([dramaAPI.list(), stylePresetAPI.list()])
+    const [res, presets, cvs] = await Promise.all([dramaAPI.list(), stylePresetAPI.list(), canvasAPI.list().catch(() => [])])
     dramas.value = res.items || []
     stylePresets.value = presets || []
+    canvasCount.value = Array.isArray(cvs) ? cvs.length : 0
     if (!form.value.style && stylePresets.value.length) {
       form.value.style = stylePresets.value[0].value
     }
@@ -471,6 +488,20 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
   color: var(--text-0);
 }
 
+.hero-stats { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.hero-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: 11px;
+}
+.hero-stat-pill b { color: var(--text-0); font-weight: 700; }
 .launcher-sub {
   font-size: 13.5px;
   color: var(--text-2);
@@ -648,7 +679,7 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
 .status-dot.on { background: #10b981; }
 .status-dot.done { background: var(--accent); }
 
-.more-wrap { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.more-wrap { position: absolute; top: 10px; right: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 5px; }
 .glass-icon-btn {
   width: 28px;
   height: 28px;

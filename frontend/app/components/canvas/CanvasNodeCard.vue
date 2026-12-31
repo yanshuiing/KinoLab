@@ -73,6 +73,8 @@
           :alt="node.title"
           class="cn-img"
           draggable="false"
+          title="双击放大预览"
+          @dblclick.stop="emit('preview-media', imageSrc, node.title)"
         />
         <div v-else class="cn-media-empty">
           <component :is="typeIcon" :size="20" :stroke-width="1.5" />
@@ -175,6 +177,7 @@ const emit = defineEmits<{
   (e: 'resize-start', ev: PointerEvent, node: CanvasNode): void
   (e: 'contextmenu', ev: MouseEvent, node: CanvasNode): void
   (e: 'rename', nodeId: string, title: string): void
+  (e: 'preview-media', url: string, title: string): void
 }>()
 
 const renaming = ref(false)
@@ -426,7 +429,8 @@ function cancelRename() {
 }
 .cn-status.ok { background: var(--success-bg); color: var(--tag-success-text); }
 .cn-status.info { background: var(--accent-bg); color: var(--accent-text); }
-.cn-status.run { background: var(--warning-bg); color: var(--warning); }
+.cn-status.run { background: var(--warning-bg); color: var(--warning); animation: pulseStatus 1.5s ease-in-out infinite; }
+@keyframes pulseStatus { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .cn-status.err { background: var(--error-bg); color: var(--error); }
 
 .cn-media {
@@ -435,6 +439,7 @@ function cancelRename() {
   min-height: 76px;
   margin: 6px 8px 4px;
   border-radius: 8px;
+  border: 1px solid var(--border-subtle);
   overflow: hidden;
   background: var(--media-surface);
   display: flex;

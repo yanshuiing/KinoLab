@@ -170,3 +170,140 @@ export function normalizeMedia(url?: string | null): string {
 export function formatEdgeList(edges: CanvasEdge[]) {
   return edges
 }
+
+export type AlignMode = 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom' | 'distX' | 'distY'
+
+export interface SnapGuide {
+  axis: 'x' | 'y'
+  pos: number
+}
+
+/** Find non-group nodes whose center falls inside a group box */
+export function findChildrenInGroup(group: CanvasNode, allNodes: CanvasNode[]): string[] {
+  const gx1 = group.x
+  const gy1 = group.y
+  const gx2 = group.x + group.width
+  const gy2 = group.y + group.height
+  return allNodes
+    .filter(n => n.id !== group.id && n.type !== 'group')
+    .filter(n => {
+      const cx = n.x + n.width / 2
+      const cy = n.y + n.height / 2
+      return cx >= gx1 && cx <= gx2 && cy >= gy1 && cy <= gy2
+    })
+    .map(n => n.id)
+}
+
+/** Smart magnetic edge/center alignment guides while dragging */
+export function computeSnapGuides(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  others: CanvasNode[],
+  threshold = 8,
+): { x: number; y: number; guides: SnapGuide[] } {
+  let bestDx = threshold + 1
+  let bestDy = threshold + 1
+  let snapX = x
+  let snapY = y
+  const guides: SnapGuide[] = []
+  let gx: number | null = null
+  let gy: number | null = null
+
+  const xAnchors = [0, w / 2, w]
+  const yAnchors = [0, h / 2, h]
+
+  for (const o of others) {
+    if (o.type === 'group') continue
+    const oxs = [o.x, o.x + o.width / 2, o.x + o.width]
+    const oys = [o.y, o.y + o.height / 2, o.y + o.height]
+    for (const a of xAnchors) {
+      for (const ox of oxs) {
+        const d = ox - (x + a)
+        if (Math.abs(d) < Math.abs(bestDx)) {
+          bestDx = d
+          snapX = x + d
+          gx = ox
+        }
+      }
+    }
+    for (const a of yAnchors) {
+      for (const oy of oys) {
+        const d = oy - (y + a)
+        if (Math.abs(d) < Math.abs(bestDy)) {
+          bestDy = d
+          snapY = y + d
+          gy = oy
+        }
+      }
+    }
+  }
+
+  if (Math.abs(bestDx) <= threshold && gx !== null) guides.push({ axis: 'x', pos: gx })
+  else snapX = x
+  if (Math.abs(bestDy) <= threshold && gy !== null) guides.push({ axis: 'y', pos: gy })
+  else snapY = y
+
+  return { x: Math.round(snapX), y: Math.round(snapY), guides }
+}
+
+/** Multi-node alignment and even distribution */
+export function alignNodes(nodes: CanvasNode[], selectedIds: string[], mode: AlignMode): CanvasNode[] {
+  const sel = nodes.filter(n => selectedIds.includes(n.id))
+  if (sel.length < 2) return nodes
+  const updates = new Map<string, { x?: number; y?: number }>()
+
+  if (mode === 'left') {
+    const minX = Math.min(...sel.map(n => n.x))
+    sel.forEach(n => updates.set(n.id, { x: minX }))
+  } else if (mode === 'right') {
+    const maxR = Math.max(...sel.map(n => n.x + n.width))
+    sel.forEach(n => updates.set(n.id, { x: maxR - n.width }))
+  } else if (mode === 'centerX') {
+    const minX = Math.min(...sel.map(n => n.x))
+    const maxR = Math.max(...sel.map(n => n.x + n.width))
+    const mid = (minX + maxR) / 2
+    sel.forEach(n => updates.set(n.id, { x: Math.round(mid - n.width / 2) }))
+  } else if (mode === 'top') {
+    const minY = Math.min(...sel.map(n => n.y))
+    sel.forEach(n => updates.set(n.id, { y: minY }))
+  } else if (mode === 'bottom') {
+    const maxB = Math.max(...sel.map(n => n.y + n.height))
+    sel.forEach(n => updates.set(n.id, { y: maxB - n.height }))
+  } else if (mode === 'centerY') {
+    const minY = Math.min(...sel.map(n => n.y))
+    const maxB = Math.max(...sel.map(n => n.y + n.height))
+    const mid = (minY + maxB) / 2
+    sel.forEach(n => updates.set(n.id, { y: Math.round(mid - n.height / 2) }))
+  } else if (mode === 'distX' && sel.length >= 3) {
+    const sorted = [...sel].sort((a, b) => a.x - b.x)
+    const first = sorted[0]!
+    const last = sorted[sorted.length - 1]!
+    const totalSpan = (last.x + last.width) - first.x
+    const nodesW = sorted.reduce((s, n) => s + n.width, 0)
+    const gap = Math.max(16, (totalSpan - nodesW) / (sorted.length - 1))
+    let cx = first.x
+    for (const n of sorted) {
+      updates.set(n.id, { x: Math.round(cx) })
+      cx += n.width + gap
+    }
+  } else if (mode === 'distY' && sel.length >= 3) {
+    const sorted = [...sel].sort((a, b) => a.y - b.y)
+    const first = sorted[0]!
+    const last = sorted[sorted.length - 1]!
+    const totalSpan = (last.y + last.height) - first.y
+    const nodesH = sorted.reduce((s, n) => s + n.height, 0)
+    const gap = Math.max(16, (totalSpan - nodesH) / (sorted.length - 1))
+    let cy = first.y
+    for (const n of sorted) {
+      updates.set(n.id, { y: Math.round(cy) })
+      cy += n.height + gap
+    }
+  }
+
+  return nodes.map(n => {
+    const u = updates.get(n.id)
+    return u ? { ...n, ...u } : n
+  })
+}

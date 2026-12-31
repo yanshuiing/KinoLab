@@ -12,6 +12,7 @@
       @pointerup="onCanvasPointerUp"
       @pointercancel="onCanvasPointerUp"
       @contextmenu.prevent="onCanvasContextMenu"
+      @dblclick="onCanvasDoubleClick"
       @dragover.prevent
       @drop.prevent="onCanvasDrop"
     >
@@ -19,6 +20,20 @@
       <div class="ic-world" :style="worldStyle">
         <!-- SVG Bezier Connection Layer -->
         <svg class="ic-edges" overflow="visible">
+          <defs>
+            <marker id="ic-arrow-seq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--accent)" />
+            </marker>
+            <marker id="ic-arrow-ref" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#3f9a90" />
+            </marker>
+            <marker id="ic-arrow-prompt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#5d90dc" />
+            </marker>
+            <marker id="ic-arrow-sel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--text-0)" />
+            </marker>
+          </defs>
           <g v-for="edge in edgePaths" :key="edge.id">
             <path
               :d="edge.d"
@@ -34,7 +49,8 @@
               :stroke="selectedEdgeId === edge.id ? 'var(--text-0)' : edge.color"
               :stroke-width="selectedEdgeId === edge.id ? 3 : 2"
               :stroke-dasharray="edge.dash || undefined"
-              :stroke-opacity="selectedEdgeId === edge.id ? 1 : 0.78"
+              :stroke-opacity="selectedEdgeId === edge.id ? 1 : 0.82"
+              :marker-end="selectedEdgeId === edge.id ? 'url(#ic-arrow-sel)' : edge.marker"
               fill="none"
               class="ic-edge-line"
             />
@@ -56,6 +72,12 @@
           />
         </svg>
 
+        <!-- Magnetic Alignment Guide Lines -->
+        <template v-for="(g, gi) in activeGuides" :key="gi">
+          <div v-if="g.axis === 'x'" class="ic-guide ic-guide-x" :style="{ left: `${g.pos}px` }" />
+          <div v-else class="ic-guide ic-guide-y" :style="{ top: `${g.pos}px` }" />
+        </template>
+
         <!-- Nodes -->
         <CanvasNodeCard
           v-for="node in sortedNodes"
@@ -70,6 +92,7 @@
           @resize-start="onResizeStart"
           @contextmenu="onNodeContextMenu"
           @rename="onNodeRename"
+          @preview-media="openLightbox"
         />
       </div>
 
@@ -127,6 +150,9 @@
         </button>
         <button type="button" class="ic-icon-btn" :class="{ active: settings.showMinimap }" title="显示/隐藏小地图" @click="toggleMinimap">
           <MapIcon :size="13" />
+        </button>
+        <button type="button" class="ic-icon-btn" :class="{ active: showNodeSearch }" title="搜索并定位节点 (⌘K)" @click="openNodeSearch">
+          <Search :size="13" />
         </button>
         <button type="button" class="ic-icon-btn" :class="{ active: showShortcuts }" title="快捷键" @click="showShortcuts = !showShortcuts">
           <Keyboard :size="13" />
@@ -223,6 +249,48 @@
         </template>
       </div>
 
+      <!-- Quick Node Search Palette (Cmd+K) -->
+      <div v-if="showNodeSearch" class="ic-search-overlay" @pointerdown.stop="showNodeSearch = false">
+        <div class="ic-search-box" @pointerdown.stop>
+          <div class="ic-search-input-row">
+            <Search :size="15" />
+            <input
+              ref="searchInputRef"
+              v-model="nodeSearchQuery"
+              class="ic-search-input"
+              placeholder="搜索节点标题、类型或内容… (Enter 跳转，Esc 关闭)"
+              @keydown.esc.prevent="showNodeSearch = false"
+              @keydown.enter.prevent="jumpToFirstSearchMatch"
+            />
+          </div>
+          <div class="ic-search-list">
+            <button
+              v-for="item in filteredSearchNodes"
+              :key="item.id"
+              type="button"
+              class="ic-search-item"
+              @click="jumpToNode(item)"
+            >
+              <span class="ic-search-dot" :style="{ background: nodeTypeMeta(item.type).color }" />
+              <span class="ic-search-type">{{ nodeTypeMeta(item.type).label }}</span>
+              <span class="ic-search-title truncate">{{ item.title || '未命名' }}</span>
+            </button>
+            <div v-if="!filteredSearchNodes.length" class="ic-search-empty">没有匹配的节点</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full-Screen Media Lightbox -->
+      <div v-if="lightbox" class="ic-lightbox" @pointerdown.stop="lightbox = null">
+        <div class="ic-lightbox-inner" @pointerdown.stop>
+          <img :src="lightbox.url" :alt="lightbox.title" class="ic-lightbox-img" />
+          <div class="ic-lightbox-bar">
+            <span class="truncate">{{ lightbox.title }}</span>
+            <button type="button" class="btn btn-sm" @click="lightbox = null">关闭</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Drop hint overlay -->
       <div v-if="uploadingMedia" class="ic-upload-toast">
         正在上传素材并放入画布…
@@ -236,7 +304,8 @@
     </div>
 
     <!-- Right Collapsible Inspector & Asset Browser Rail (nova-image-studio inspired) -->
-    <aside v-if="inspectorOpen" class="ic-inspector">
+    <aside v-if="inspectorOpen" class="ic-inspector" :style="{ width: `${inspectorWidth}px` }">
+      <div class="ic-insp-resizer" title="拖拽调整面板宽度" @pointerdown.stop="startInspectorResize" />
       <div class="ic-insp-head">
         <span class="ic-insp-title">{{ inspectorTitle }}</span>
         <button type="button" class="ic-icon-btn" title="收起面板" @click="inspectorOpen = false">
@@ -345,7 +414,17 @@
 
         <!-- Multi-Selection Summary -->
         <template v-else-if="selectedIds.length > 1">
-          <p class="ic-hint">已选中 <b>{{ selectedIds.length }}</b> 个节点。可直接拖拽移动，或使用快捷操作：</p>
+          <p class="ic-hint">已选中 <b>{{ selectedIds.length }}</b> 个节点。可直接拖拽移动、对齐或批量操作：</p>
+          <div class="ic-align-grid">
+            <button type="button" class="ic-align-btn" title="左对齐" @click="applyAlign('left')">左对齐</button>
+            <button type="button" class="ic-align-btn" title="水平居中" @click="applyAlign('centerX')">横居中</button>
+            <button type="button" class="ic-align-btn" title="右对齐" @click="applyAlign('right')">右对齐</button>
+            <button type="button" class="ic-align-btn" title="顶对齐" @click="applyAlign('top')">顶对齐</button>
+            <button type="button" class="ic-align-btn" title="垂直居中" @click="applyAlign('centerY')">纵居中</button>
+            <button type="button" class="ic-align-btn" title="底对齐" @click="applyAlign('bottom')">底对齐</button>
+            <button v-if="selectedIds.length >= 3" type="button" class="ic-align-btn" @click="applyAlign('distX')">水平等距</button>
+            <button v-if="selectedIds.length >= 3" type="button" class="ic-align-btn" @click="applyAlign('distY')">垂直等距</button>
+          </div>
           <div class="ic-insp-actions">
             <button
               v-if="selectedImageUrls.length >= 2 && selectedImageUrls.length <= 4"
@@ -437,8 +516,12 @@
           </div>
 
           <p v-else class="ic-hint mt-2">
-            提示：从任意节点右侧圆点拖出即可建立连线；把本地图片、视频或音频直接拖进画布会自动上传成节点。
+            提示：从节点右侧圆点拖拽连线；双击画布空白处快速新建；按 <b>⌘K</b> 搜索跳转；直接粘贴或拖入图片/视频/音频即可创建节点。
           </p>
+          <button type="button" class="btn btn-sm w-full mt-2" @click="exportCanvasJson">
+            <Download :size="13" />
+            <span>导出画布 JSON</span>
+          </button>
         </template>
       </div>
     </aside>
@@ -446,13 +529,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ArrowUpToLine,
   Box,
   CircleDot,
   Clapperboard,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   Film,
@@ -472,6 +556,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Plus,
+  Search,
   Sparkles,
   Square,
   Trash2,
@@ -486,7 +571,12 @@ import CanvasNodeCard from './CanvasNodeCard.vue'
 import CanvasMiniMap from './CanvasMiniMap.vue'
 import type { CanvasEdge, CanvasEdgeKind, CanvasNode, CanvasNodeType, CanvasSettings, CanvasToolMode, CanvasViewport } from './types'
 import {
+  type AlignMode,
+  type SnapGuide,
+  alignNodes,
   autoLayoutNodes,
+  computeSnapGuides,
+  findChildrenInGroup,
   buildBezierPath,
   clamp,
   computeFitViewport,
@@ -529,6 +619,12 @@ const selectedEdgeId = ref<string | null>(null)
 const draggingIds = ref<string[]>([])
 const inspectorOpen = ref(true)
 const showShortcuts = ref(false)
+const showNodeSearch = ref(false)
+const nodeSearchQuery = ref('')
+const searchInputRef = ref<HTMLInputElement | null>(null)
+const lightbox = ref<{ url: string; title: string } | null>(null)
+const activeGuides = ref<SnapGuide[]>([])
+const inspectorWidth = ref(288)
 const uploadingMedia = ref(false)
 const inspectingVideo = ref(false)
 const buildingSheet = ref(false)
@@ -589,14 +685,15 @@ const sortedNodes = computed(() =>
 const nodeMap = computed(() => new Map(props.nodes.map(n => [n.id, n])))
 
 const edgePaths = computed(() => {
-  const out: Array<{ id: string; d: string; color: string; dash: string; label?: string; mx: number; my: number }> = []
+  const out: Array<{ id: string; d: string; color: string; dash: string; marker: string; label?: string; mx: number; my: number }> = []
   for (const e of props.edges) {
     const from = nodeMap.value.get(e.source)
     const to = nodeMap.value.get(e.target)
     if (!from || !to) continue
     const a = edgeAnchorPair(from, to)
     const m = edgeKindMeta(e.kind)
-    out.push({ id: e.id, d: buildBezierPath(a.sx, a.sy, a.ex, a.ey), color: m.color, dash: m.dash, label: e.label, mx: a.mx, my: a.my })
+    const marker = e.kind === 'reference' ? 'url(#ic-arrow-ref)' : e.kind === 'prompt' ? 'url(#ic-arrow-prompt)' : 'url(#ic-arrow-seq)'
+    out.push({ id: e.id, d: buildBezierPath(a.sx, a.sy, a.ex, a.ey), color: m.color, dash: m.dash, marker, label: e.label, mx: a.mx, my: a.my })
   }
   return out
 })
@@ -784,12 +881,19 @@ function onNodePointerDown(e: PointerEvent, node: CanvasNode) {
   }
 
   const world = screenToWorld(e.clientX, e.clientY, rect, props.viewport)
-  const starts: Record<string, { x: number; y: number }> = {}
+  const moveIdSet = new Set(selectedIds.value)
   for (const id of selectedIds.value) {
+    const target = nodeMap.value.get(id)
+    if (target && target.type === 'group') {
+      for (const childId of findChildrenInGroup(target, props.nodes)) moveIdSet.add(childId)
+    }
+  }
+  const starts: Record<string, { x: number; y: number }> = {}
+  for (const id of moveIdSet) {
     const target = nodeMap.value.get(id)
     if (target) starts[id] = { x: target.x, y: target.y }
   }
-  draggingIds.value = [...selectedIds.value]
+  draggingIds.value = [...moveIdSet]
   nodeDragOrigin = { wx: world.x, wy: world.y, starts, moved: false }
   viewportRef.value?.setPointerCapture(e.pointerId)
 }
@@ -880,10 +984,33 @@ function onCanvasPointerMove(e: PointerEvent) {
     }
     if (nodeDragOrigin.moved) {
       const snap = props.settings.snapToGrid
+      const dragKeys = Object.keys(nodeDragOrigin.starts)
+      let guideDx = dx
+      let guideDy = dy
+      if (dragKeys.length === 1) {
+        const onlyId = dragKeys[0]!
+        const onlyNode = nodeMap.value.get(onlyId)
+        const onlyStart = nodeDragOrigin.starts[onlyId]
+        if (onlyNode && onlyStart && onlyNode.type !== 'group') {
+          const others = props.nodes.filter(o => o.id !== onlyId && o.type !== 'group')
+          const res = computeSnapGuides(onlyStart.x + dx, onlyStart.y + dy, onlyNode.width, onlyNode.height, others, 8)
+          activeGuides.value = res.guides
+          guideDx = res.x - onlyStart.x
+          guideDy = res.y - onlyStart.y
+        } else {
+          activeGuides.value = []
+        }
+      } else {
+        activeGuides.value = []
+      }
       emit('update:nodes', props.nodes.map((n) => {
         const start = nodeDragOrigin?.starts[n.id]
         if (!start) return n
-        return { ...n, x: snapVal(start.x + dx, snap, GRID_SIZE), y: snapVal(start.y + dy, snap, GRID_SIZE) }
+        return {
+          ...n,
+          x: dragKeys.length === 1 && activeGuides.value.some(g => g.axis === 'x') ? Math.round(start.x + guideDx) : snapVal(start.x + dx, snap, GRID_SIZE),
+          y: dragKeys.length === 1 && activeGuides.value.some(g => g.axis === 'y') ? Math.round(start.y + guideDy) : snapVal(start.y + dy, snap, GRID_SIZE),
+        }
       }))
     }
     return
@@ -926,6 +1053,7 @@ function onCanvasPointerUp(e: PointerEvent) {
   panOrigin = null
   nodeDragOrigin = null
   draggingIds.value = []
+  activeGuides.value = []
   resizeState = null
   connectDraft.value = null
   hoverTargetNodeId.value = null
@@ -1154,6 +1282,97 @@ async function buildContactSheetFromSelected() {
   }
 }
 
+const filteredSearchNodes = computed(() => {
+  const q = nodeSearchQuery.value.trim().toLowerCase()
+  if (!q) return props.nodes.filter(n => n.type !== 'group').slice(0, 20)
+  return props.nodes.filter(n =>
+    (n.title || '').toLowerCase().includes(q)
+    || (n.content || '').toLowerCase().includes(q)
+    || nodeTypeMeta(n.type).label.includes(q),
+  ).slice(0, 24)
+})
+
+function openNodeSearch() {
+  showNodeSearch.value = true
+  nodeSearchQuery.value = ''
+  nextTick(() => searchInputRef.value?.focus())
+}
+
+function jumpToNode(node: CanvasNode) {
+  showNodeSearch.value = false
+  selectedIds.value = [node.id]
+  selectedEdgeId.value = null
+  const k = clamp(props.viewport.k, 0.55, 1.25)
+  updateViewport({
+    k,
+    x: viewSize.value.w / 2 - (node.x + node.width / 2) * k,
+    y: viewSize.value.h / 2 - (node.y + node.height / 2) * k,
+  })
+}
+
+function jumpToFirstSearchMatch() {
+  const first = filteredSearchNodes.value[0]
+  if (first) jumpToNode(first)
+}
+
+function applyAlign(mode: AlignMode) {
+  if (selectedIds.value.length < 2) return
+  pushHistory()
+  emit('update:nodes', alignNodes(props.nodes, selectedIds.value, mode))
+}
+
+function openLightbox(url: string, title: string) {
+  lightbox.value = { url, title }
+}
+
+function onCanvasDoubleClick(e: MouseEvent) {
+  if (e.target !== viewportRef.value && !(e.target as Element)?.classList?.contains('ic-world')) return
+  onCanvasContextMenu(e)
+}
+
+function exportCanvasJson() {
+  const blob = new Blob([JSON.stringify({ nodes: props.nodes, edges: props.edges, viewport: props.viewport, settings: props.settings }, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `kinolab-canvas-${Date.now()}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+  toast.success('已导出画布 JSON')
+}
+
+function startInspectorResize(e: PointerEvent) {
+  const startX = e.clientX
+  const startW = inspectorWidth.value
+  const onMove = (ev: PointerEvent) => {
+    inspectorWidth.value = clamp(startW + (startX - ev.clientX), 250, 460)
+  }
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
+function onPaste(e: ClipboardEvent) {
+  if (isTyping(e.target)) return
+  const items = e.clipboardData?.items
+  if (!items) return
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      const rect = viewportRef.value?.getBoundingClientRect()
+      if (file && rect) {
+        e.preventDefault()
+        const w = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2, rect, props.viewport)
+        uploadAndAttach(file, undefined, w)
+        return
+      }
+    }
+  }
+}
+
 function runAutoLayout() {
   pushHistory()
   const next = autoLayoutNodes(props.nodes, props.edges)
@@ -1254,11 +1473,12 @@ function onKeyDown(e: KeyboardEvent) {
   }
   const mod = e.metaKey || e.ctrlKey
   const key = e.key.toLowerCase()
+  if (mod && key === 'k') { e.preventDefault(); openNodeSearch(); return }
   if (mod && key === 's') { e.preventDefault(); emit('save-now'); return }
   if (mod && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return }
   if (mod && key === 'd') { e.preventDefault(); duplicateSelected(); return }
   if (key === 'delete' || key === 'backspace') { e.preventDefault(); deleteSelected(); return }
-  if (key === 'escape') { selectedIds.value = []; selectedEdgeId.value = null; contextMenu.value = null; showShortcuts.value = false; return }
+  if (key === 'escape') { selectedIds.value = []; selectedEdgeId.value = null; contextMenu.value = null; showShortcuts.value = false; showNodeSearch.value = false; lightbox.value = null; return }
   if (key === 'v') { tool.value = 'select'; return }
   if (key === 'h') { tool.value = 'pan'; return }
   if (key === 'f') { fitAll(); return }
@@ -1284,11 +1504,13 @@ onMounted(() => {
   }
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('paste', onPaste)
 })
 onBeforeUnmount(() => {
   resizeObs?.disconnect()
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('keyup', onKeyUp)
+  window.removeEventListener('paste', onPaste)
 })
 
 defineExpose({ fitAll, undo, redo, canUndo: computed(() => undoStack.value.length > 0), canRedo: computed(() => redoStack.value.length > 0) })
@@ -1677,4 +1899,155 @@ defineExpose({ fitAll, undo, redo, canUndo: computed(() => undoStack.value.lengt
   .ic-dock-lbl { display: none; }
   .ic-inspector { position: absolute; right: 0; top: 0; bottom: 0; box-shadow: var(--shadow-xl); }
 }
+
+.ic-guide {
+  position: absolute;
+  pointer-events: none;
+  z-index: 48;
+  opacity: 0.78;
+}
+.ic-guide-x {
+  top: -10000px;
+  bottom: -10000px;
+  width: 0;
+  border-left: 1px dashed var(--accent);
+}
+.ic-guide-y {
+  left: -10000px;
+  right: -10000px;
+  height: 0;
+  border-top: 1px dashed var(--accent);
+}
+
+.ic-search-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 84px;
+  z-index: 90;
+}
+.ic-search-box {
+  width: min(460px, calc(100% - 32px));
+  border-radius: 13px;
+  border: 1px solid var(--panel-border);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+}
+.ic-search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+.ic-search-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-0);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+}
+.ic-search-list {
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ic-search-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ic-search-item:hover { background: var(--accent-bg); color: var(--text-0); }
+.ic-search-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.ic-search-type { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--bg-2); color: var(--text-2); flex-shrink: 0; }
+.ic-search-title { flex: 1; min-width: 0; font-weight: 560; }
+.ic-search-empty { padding: 18px; text-align: center; color: var(--text-3); font-size: 12px; }
+
+.ic-lightbox {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.84);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  z-index: 95;
+}
+.ic-lightbox-inner {
+  max-width: 92%;
+  max-height: 92%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ic-lightbox-img {
+  max-width: 100%;
+  max-height: 78vh;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: var(--shadow-xl);
+  object-fit: contain;
+}
+.ic-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: #f3f1ec;
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.ic-align-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.ic-align-btn {
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-1);
+  color: var(--text-1);
+  font-size: 11px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.ic-align-btn:hover { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); }
+
+.ic-inspector { position: relative; }
+.ic-insp-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 50;
+}
+.ic-insp-resizer:hover {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
 </style>

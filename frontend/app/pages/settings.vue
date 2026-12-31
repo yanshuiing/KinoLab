@@ -2107,7 +2107,7 @@ onBeforeUnmount(stopUsagePoll)
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-radius: 16px;
+  border-radius: var(--radius);
   padding: 12px 16px;
   background: var(--bg-1);
 }
