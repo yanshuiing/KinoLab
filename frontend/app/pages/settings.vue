@@ -2026,6 +2026,7 @@ onBeforeUnmount(stopUsagePoll)
   padding: 6px 12px 4px;
 }
 .skills-agent-item {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 9px;

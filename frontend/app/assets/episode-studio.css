@@ -852,10 +852,13 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   gap: 18px;
   padding: 28px 36px;
   background: var(--bg-0);
+}
+.script-blueprint-stage > * {
+  flex-shrink: 0;
 }
 
 .blueprint-hero {
@@ -1500,6 +1503,7 @@
 }
 
 .shot-rail-item {
+  flex-shrink: 0;
   position: relative;
   display: grid;
   grid-template-columns: 16px 46px minmax(0, 1fr) 20px;
@@ -1790,6 +1794,9 @@
   flex-direction: column;
   gap: 10px;
   overflow-y: auto;
+}
+.ws-editor-col > .ws-card {
+  flex-shrink: 0;
 }
 
 /* Right Column: Compact Unified Player+Generate (Top) + Full-Fill Reference Assets (Bottom) */
@@ -3368,6 +3375,7 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
 }
 
 .video-task-list .video-task-row {
+  flex-shrink: 0;
   position: relative;
   display: grid;
   grid-template-columns: 80px minmax(0, 1fr) auto;
@@ -4042,6 +4050,7 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
 }
 .export-main > * {
   width: 100%;
+  flex-shrink: 0;
 }
 .export-section {
   display: flex;
@@ -4497,6 +4506,7 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   gap: 8px;
 }
 .task-drawer .gen-task-row {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: 80px minmax(0, 1fr) auto;
   align-items: start;
@@ -4742,6 +4752,7 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   background: var(--bg-base);
 }
 .sp-scene-card {
+  flex-shrink: 0;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface-raised);
@@ -4832,6 +4843,7 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   cursor: text;
 }
 .sp-vo {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -4856,6 +4868,7 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   margin-top: 2px;
 }
 .sp-dialogue {
+  flex-shrink: 0;
   padding: 9px 13px;
   border-radius: 9px;
   border-left: 2.5px solid var(--accent);

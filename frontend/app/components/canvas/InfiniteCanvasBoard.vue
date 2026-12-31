@@ -1964,6 +1964,7 @@ defineExpose({ fitAll, undo, redo, canUndo: computed(() => undoStack.value.lengt
   gap: 2px;
 }
 .ic-search-item {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
