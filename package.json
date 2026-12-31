@@ -1,0 +1,20 @@
+{
+  "name": "kinolab",
+  "version": "5.0.8",
+  "private": true,
+  "description": "KinoLab — AI 短剧与视频创作实验室（基于 chatfire-AI/huobao-drama 二开，衔接梦笔小说→视频流水线）",
+  "scripts": {
+    "start": "cd backend && npm start",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:frontend": "cd frontend && npm run generate",
+    "bundle:backend": "cd backend && npm run bundle",
+    "typecheck": "cd backend && npm run typecheck",
+    "test": "cd backend && npm test && cd ../frontend && npm test"
+  },
+  "license": "CC-BY-NC-SA-4.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yanshuiing/KinoLab.git"
+  }
+}
