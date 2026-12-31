@@ -80,7 +80,9 @@ export function startExtraction(episodeId: number, dramaId: number, target: Extr
             cachedInputTokens: Number(usage.cachedInputTokens ?? 0),
           })
         }
-      } catch {}
+      } catch (err: any) {
+        console.warn('[extraction] Failed to read token usage:', err?.message || err)
+      }
     }
     return result
   })()

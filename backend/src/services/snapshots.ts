@@ -74,7 +74,9 @@ export async function captureScriptSnapshot(episodeId: number, label = '覆盖�
     try {
       const parsed = JSON.parse(latest.payload)
       if (parsed?.scriptContent === ep.scriptContent) return latest.id
-    } catch {}
+    } catch (err: any) {
+      console.warn('[snapshots] Failed to parse latest script snapshot:', err?.message || err)
+    }
   }
 
   const res = await db.insert(schema.episodeSnapshots).values({
@@ -183,7 +185,9 @@ export async function listEpisodeSnapshots(episodeId: number, type?: SnapshotTyp
           .map((s: any) => `#${s.storyboardNumber} ${(s.description || s.videoPrompt || '').slice(0, 28)}`)
           .join(' | ')
       }
-    } catch {}
+    } catch (err: any) {
+      console.warn('[snapshots] Failed to parse snapshot summary:', row.id, err?.message || err)
+    }
     return {
       id: row.id,
       episode_id: row.episodeId,

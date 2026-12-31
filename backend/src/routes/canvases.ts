@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { db, getInsertId, schema } from '../db/index.js'
 import { badRequest, created, notFound, now, success } from '../utils/response.js'
@@ -738,7 +739,9 @@ function serializeCanvasRow(row: typeof schema.canvases.$inferSelect, includeGra
   return base
 }
 
+const CANVAS_MAX_BODY = 5 * 1024 * 1024 // 5MB
 const app = new Hono()
+app.use('*', bodyLimit({ maxSize: CANVAS_MAX_BODY, onError: c => badRequest(c, '画布数据过大（超过 5MB 限制）') }))
 
 // GET /canvases — Lightweight list
 app.get('/', async (c) => {

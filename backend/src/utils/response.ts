@@ -30,3 +30,16 @@ export function parsePositiveId(raw: string | undefined): number | null {
   const n = Number(raw.trim())
   return Number.isSafeInteger(n) && n > 0 ? n : null
 }
+
+/** Hono 路由参数校验中间件：确保指定的多个参数都是正整数，否则直接返回 400 */
+export function requireNumericId(...paramNames: string[]) {
+  return async (c: Context, next: () => Promise<void>) => {
+    for (const name of paramNames) {
+      const val = c.req.param(name)
+      if (val !== undefined && parsePositiveId(val) === null) {
+        return badRequest(c, `无效的 ${name} 参数`)
+      }
+    }
+    await next()
+  }
+}

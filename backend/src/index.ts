@@ -28,6 +28,7 @@ import auth from './routes/auth.js'
 import canvases from './routes/canvases.js'
 import mediaTools from './routes/mediaTools.js'
 import { apiAuthMiddleware, staticAuthMiddleware } from './middleware/auth.js'
+import { requireNumericId } from './utils/response.js'
 import { requestLogger, errorHandler } from './middleware/logger.js'
 import { resumeInterruptedTasks } from './services/generation.js'
 import { warmupFiremuxCatalog } from './services/firemux-pricing.js'
@@ -82,6 +83,54 @@ app.get('/api/v1/health', (c) => c.json({
 const api = new Hono()
 api.use('*', apiAuthMiddleware)
 api.route('/auth', auth)
+// Enforce positive integer ID validation across all numeric-ID REST sub-routers
+api.use('/dramas/:id', requireNumericId('id'))
+api.use('/dramas/:id/*', requireNumericId('id'))
+api.use('/episodes/:id', requireNumericId('id'))
+api.use('/episodes/:id/*', requireNumericId('id'))
+api.use('/episodes/:id/snapshots/:snapshotId/*', requireNumericId('id', 'snapshotId'))
+api.use('/storyboards/:id', requireNumericId('id'))
+api.use('/storyboards/:id/*', requireNumericId('id'))
+api.use('/scenes/:id', requireNumericId('id'))
+api.use('/scenes/:id/*', requireNumericId('id'))
+api.use('/characters/:id', async (c, next) => {
+  if (c.req.param('id') === 'batch-generate-images') return next()
+  return requireNumericId('id')(c, next)
+})
+api.use('/characters/:id/*', requireNumericId('id'))
+api.use('/characters/:id/stylings/:stylingId', requireNumericId('id', 'stylingId'))
+api.use('/characters/:id/stylings/:stylingId/*', requireNumericId('id', 'stylingId'))
+api.use('/props/:id', requireNumericId('id'))
+api.use('/props/:id/*', requireNumericId('id'))
+api.use('/ai-configs/:id', async (c, next) => {
+  const id = c.req.param('id')
+  if (id === 'test' || id === 'firemux-pricing') return next()
+  return requireNumericId('id')(c, next)
+})
+api.use('/ai-configs/:id/*', requireNumericId('id'))
+api.use('/style-presets/:id', requireNumericId('id'))
+api.use('/style-presets/:id/*', requireNumericId('id'))
+api.use('/tasks/:id', async (c, next) => {
+  const id = c.req.param('id')
+  if (['images', 'videos', 'status', 'active', 'health', 'video', 'image', 'batch-video'].includes(id || '')) return next()
+  return requireNumericId('id')(c, next)
+})
+api.use('/tasks/:id/*', async (c, next) => {
+  const id = c.req.param('id')
+  if (['images', 'videos', 'status', 'active', 'health', 'video', 'image', 'batch-video'].includes(id || '')) return next()
+  return requireNumericId('id')(c, next)
+})
+api.use('/merge/episodes/:id/*', requireNumericId('id'))
+api.use('/canvases/:id', async (c, next) => {
+  if (c.req.param('id') === 'from-drama') return next()
+  return requireNumericId('id')(c, next)
+})
+api.use('/canvases/:id/*', async (c, next) => {
+  if (c.req.param('id') === 'from-drama') return next()
+  return requireNumericId('id')(c, next)
+})
+api.use('/canvases/from-drama/:dramaId', requireNumericId('dramaId'))
+
 api.route('/dramas', dramas)
 api.route('/episodes', episodes)
 api.route('/storyboards', storyboards)

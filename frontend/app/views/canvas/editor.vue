@@ -177,8 +177,9 @@ async function saveNow() {
       edges: edges.value,
     })
     saveState.value = 'saved'
-  } catch {
+  } catch (err: any) {
     saveState.value = 'error'
+    toastError(err?.message || '画布保存失败，请点击右上角重试')
   }
 }
 
@@ -247,9 +248,32 @@ function handleOpenEpisode(node: CanvasNode) {
 watch([nodes, edges, viewport, settings], scheduleSave)
 watch(canvasId, () => { loadCanvas() })
 
-onMounted(loadCanvas)
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (saveState.value === 'dirty' || saveState.value === 'saving') {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+}
+
+onMounted(() => {
+  loadCanvas()
+  window.addEventListener('beforeunload', onBeforeUnload)
+})
 onBeforeUnmount(() => {
-  if (saveTimer) clearTimeout(saveTimer)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+    if (saveState.value === 'dirty' && doc.value) {
+      void canvasAPI.update(doc.value.id, {
+        title: titleDraft.value.trim() || doc.value.title,
+        viewport: viewport.value,
+        settings: settings.value,
+        nodes: nodes.value,
+        edges: edges.value,
+      }).catch(() => { /* best effort flush */ })
+    }
+  }
 })
 </script>
 

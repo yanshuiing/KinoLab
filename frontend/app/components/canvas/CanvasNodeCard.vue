@@ -325,6 +325,7 @@ function cancelRename() {
   cursor: grab;
   transition: box-shadow 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
   will-change: transform;
+  contain: layout style;
 }
 .cn-node:hover {
   border-color: var(--text-3);
@@ -340,6 +341,7 @@ function cancelRename() {
 }
 .cn-node.dragging {
   cursor: grabbing;
+  transition: none;
   box-shadow: var(--shadow-xl);
 }
 .cn-node.is-group {
