@@ -97,7 +97,10 @@ api.use('/characters/:id', async (c, next) => {
   if (c.req.param('id') === 'batch-generate-images') return next()
   return requireNumericId('id')(c, next)
 })
-api.use('/characters/:id/*', requireNumericId('id'))
+api.use('/characters/:id/*', async (c, next) => {
+  if (c.req.param('id') === 'batch-generate-images') return next()
+  return requireNumericId('id')(c, next)
+})
 api.use('/characters/:id/stylings/:stylingId', requireNumericId('id', 'stylingId'))
 api.use('/characters/:id/stylings/:stylingId/*', requireNumericId('id', 'stylingId'))
 api.use('/props/:id', requireNumericId('id'))
@@ -107,7 +110,11 @@ api.use('/ai-configs/:id', async (c, next) => {
   if (id === 'test' || id === 'firemux-pricing') return next()
   return requireNumericId('id')(c, next)
 })
-api.use('/ai-configs/:id/*', requireNumericId('id'))
+api.use('/ai-configs/:id/*', async (c, next) => {
+  const id = c.req.param('id')
+  if (id === 'test' || id === 'firemux-pricing') return next()
+  return requireNumericId('id')(c, next)
+})
 api.use('/style-presets/:id', requireNumericId('id'))
 api.use('/style-presets/:id/*', requireNumericId('id'))
 api.use('/tasks/:id', async (c, next) => {
