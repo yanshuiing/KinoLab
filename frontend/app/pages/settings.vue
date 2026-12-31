@@ -104,66 +104,6 @@
             <p class="settings-desc">{{ t('settings.ai.desc') }}</p>
           </div>
 
-          <!-- Compact Firemux Quick Setup Card (Preset Matrix Collapsed by Default) -->
-          <section class="card quick-card">
-            <div class="quick-card-head">
-              <div class="setup-title">{{ t('settings.ai.quickTitle') }}</div>
-              <span class="tag tag-accent">{{ t('settings.ai.recommended') }}</span>
-              <a class="huobao-site-link ml-auto" :href="huobaoSiteUrl" target="_blank" rel="noopener noreferrer">
-                {{ t('settings.ai.getKey') }}
-                <ExternalLink :size="12" :stroke-width="1.8" />
-              </a>
-            </div>
-            <div class="huobao-quick-row">
-              <input v-model="huobaoApiKey" class="input" type="password" :placeholder="existingFiremuxDonor ? '留空将沿用现有 Firemux Key 同步模型，或输入新 Key 替换' : 'Huobao API Key'" />
-              <div class="lang-picker">
-                <button
-                  type="button"
-                  :class="['lang-option', { on: huobaoRegion === 'cn' }]"
-                  @click="selectHuobaoRegion('cn')"
-                >{{ t('settings.ai.regionCn') }}</button>
-                <button
-                  type="button"
-                  :class="['lang-option', { on: huobaoRegion === 'com' }]"
-                  @click="selectHuobaoRegion('com')"
-                >{{ t('settings.ai.regionCom') }}</button>
-              </div>
-              <button class="btn btn-primary" :disabled="huobaoSaving" @click="applyHuobaoQuickConfig">
-                <Loader2 v-if="huobaoSaving" :size="13" class="animate-spin" />
-                <Sparkles v-else :size="13" />
-                {{ !huobaoApiKey.trim() && existingFiremuxDonor ? (locale.startsWith('zh') ? '同步最新模型' : 'Sync Latest Models') : t('settings.ai.applyQuick') }}
-              </button>
-            </div>
-            <div class="quick-catalog-toggle-row">
-              <span class="quick-catalog-summary">
-                {{ locale.startsWith('zh')
-                  ? `预置 ${huobaoQuickConfigs.length} 个通道 · 文本 / 图片 / 视频共 ${quickTotalModels} 个最新模型`
-                  : `${huobaoQuickConfigs.length} presets · ${quickTotalModels} models across Text / Image / Video` }}
-              </span>
-              <button type="button" class="quick-catalog-toggle" @click="showQuickCatalog = !showQuickCatalog">
-                <span>{{ showQuickCatalog ? (locale.startsWith('zh') ? '收起预置清单' : 'Hide presets') : (locale.startsWith('zh') ? '查看预置清单' : 'View presets') }}</span>
-                <ChevronDown :size="13" :class="{ 'is-open': showQuickCatalog }" />
-              </button>
-            </div>
-            <div v-if="showQuickCatalog" class="hqm-grid">
-              <div v-for="st in serviceTypes" :key="st.type" class="hqm-col">
-                <div class="hqm-col-title">{{ st.label }}</div>
-                <div v-for="(q, qi) in huobaoQuickConfigs.filter(x => x.service_type === st.type)" :key="q.name" class="hqm-group">
-                  <div class="hqm-provider">
-                    <img v-if="providerIconUrl(q.provider)" :src="providerIconUrl(q.provider)" class="hqm-provider-icon" alt="" />
-                    <span>{{ q.provider }}</span>
-                  </div>
-                  <div class="hqm-chip-list">
-                    <span v-for="(m, i) in q.model" :key="m" :class="['hqm-chip mono', { 'is-default': qi === 0 && i === 0 }]">
-                      <span class="hqm-chip-name">{{ m }}</span>
-                      <span v-if="formatFiremuxUnitBadge(m)" class="hqm-chip-price">{{ formatFiremuxUnitBadge(m) }}</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
           <!-- Unified Filter + Quick-Add Toolbar -->
           <div class="ai-filter-toolbar">
             <div class="lang-picker">
@@ -772,7 +712,7 @@
 </template>
 
 <script setup>
-import { Plus, Pencil, Trash2, FileText, ChevronDown, Check, Loader2, Bot, Cpu, Sparkles, Palette, ExternalLink, Star, HardDrive, Database, RefreshCw, Download, Languages, SunMoon, X } from 'lucide-vue-next'
+import { Plus, Pencil, Trash2, FileText, ChevronDown, Check, Loader2, Bot, Cpu, Sparkles, Palette, Star, HardDrive, Database, RefreshCw, Download, Languages, SunMoon, X } from 'lucide-vue-next'
 import BaseSelect from '~/components/BaseSelect.vue'
 import StorageGcCard from '~/components/StorageGcCard.vue'
 import MediaRelayCard from '~/components/MediaRelayCard.vue'
@@ -808,16 +748,6 @@ const cfgDialog = ref(false)
 const cfgEditId = ref(null)
 const cfgTesting = ref(false)
 const cfgTestResult = ref(null)
-const huobaoApiKey = ref('')
-const huobaoSaving = ref(false)
-// 火宝节点选择：默认跟随界面语言（中文→国内 .cn，其他→国外 .com），加载已有配置时自动对齐当前节点；用户手动切换后生效
-const huobaoRegion = ref(locale.value?.startsWith('zh') ? 'cn' : 'com')
-const huobaoRegionTouched = ref(false)
-function selectHuobaoRegion(region) {
-  huobaoRegion.value = region
-  huobaoRegionTouched.value = true
-}
-const huobaoSiteUrl = computed(() => `https://api.firemux.${huobaoRegion.value}`)
 const cfgForm = reactive({ name: '', provider: '', api_key: '', base_url: '', models: [], service_type: 'text', priority: 0, temperature: '' })
 // 模型标签编辑器：首位即默认模型；输入框支持回车添加、逗号/换行批量粘贴
 const modelInput = ref('')
@@ -916,28 +846,6 @@ const providerPresets = {
     },
   },
 }
-const huobaoQuickConfigs = computed(() => {
-  const base = huobaoSiteUrl.value
-  return [
-    { service_type: 'text', provider: 'openai', name: '火宝文本服务 · OpenAI', base_url: base, model: ['deepseek-flash', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-terra', 'deepseek-v4-pro', 'deepseek-v4-flash', 'kimi-k3.1-pro'], priority: 103 },
-    { service_type: 'text', provider: 'gemini', name: '火宝文本服务 · Gemini', base_url: base, model: ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview'], priority: 102 },
-    { service_type: 'text', provider: 'anthropic', name: '火宝文本服务 · Claude', base_url: base, model: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-opus-5', 'claude-sonnet-5', 'claude-fable-5-1'], priority: 101 },
-    { service_type: 'image', provider: 'openai', name: '火宝图片服务 · OpenAI', base_url: base, model: ['gpt-image-2.5-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2'], priority: 100 },
-    { service_type: 'image', provider: 'gemini', name: '火宝图片服务 · Gemini', base_url: base, model: ['gemini-nano-banana-2.1', 'gemini-3-pro-image', 'gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image'], priority: 99 },
-    { service_type: 'image', provider: 'volcengine', name: '火宝图片服务 · Seedream', base_url: `${base}/volcengine`, model: ['doubao-seedream-5-5-261028', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-0-260128'], priority: 98 },
-    { service_type: 'video', provider: 'minimax', name: '火宝视频服务 · MiniMax', base_url: `${base}/minimax`, model: ['MiniMax-H3-Fire', 'MiniMax-H3', 'MiniMax-H3-Max'], priority: 99 },
-    { service_type: 'video', provider: 'volcengine', name: '火宝视频服务 · Seedance', base_url: `${base}/volcengine`, model: ['doubao-seedance-2-5-flash-261115', 'doubao-seedance-2-5-260628', 'doubao-seedance-2-0-mini-260615', 'doubao-seedance-2-0-fast-260128', 'doubao-seedance-2-0-260128'], priority: 98 },
-    { service_type: 'video', provider: 'aliyun', name: '火宝视频服务 · Wan 3.0 / HappyWan', base_url: `${base}/qwen`, model: ['wan3.0-video', 'wan3.0-video-prime', 'happywan', 'happywan-prime'], priority: 97 },
-    { service_type: 'video', provider: 'sandai', name: '火宝视频服务 · MAGI-2', base_url: `${base}/sandai`, model: ['magi-2'], priority: 96 },
-  ]
-})
-const existingFiremuxDonor = computed(() =>
-  cfgs.value.find(c => isFiremuxConfig(c) && (c.has_api_key || c.api_key)) || null
-)
-const showQuickCatalog = ref(false)
-const quickTotalModels = computed(() =>
-  huobaoQuickConfigs.value.reduce((sum, q) => sum + (q.model?.length || 0), 0)
-)
 const aiTypeFilter = ref('all')
 const visibleServiceTypes = computed(() =>
   aiTypeFilter.value === 'all'
@@ -1008,11 +916,8 @@ function applyProviderPreset(type, provider) {
 async function loadCfgs() {
   try {
     cfgs.value = await aiConfigAPI.list()
-    if (!huobaoRegionTouched.value && existingFiremuxDonor.value?.base_url) {
-      const matched = existingFiremuxDonor.value.base_url.match(/^https?:\/\/api\.firemux\.(cn|com)/i)
-      if (matched) huobaoRegion.value = matched[1].toLowerCase()
-    }
-    void ensureFiremuxPricing(existingFiremuxDonor.value?.base_url || huobaoSiteUrl.value)
+    const fm = cfgs.value.find(c => isFiremuxConfig(c))
+    if (fm?.base_url) void ensureFiremuxPricing(fm.base_url)
   } catch (e) { toastError(e) }
 }
 
@@ -1080,48 +985,6 @@ async function delCfg(id) {
     toastError(e)
   } finally {
     delete deletingCfgIds[id]
-  }
-}
-async function applyHuobaoQuickConfig() {
-  const apiKey = huobaoApiKey.value.trim()
-  const donor = existingFiremuxDonor.value
-  if (!apiKey && !donor) { toast.warning(t('settings.ai.apiKeyRequired')); return }
-  huobaoSaving.value = true
-  try {
-    // 始终以当前选中的国内(.cn)/国际(.com)节点为准（未手动切换时 loadCfgs 已自动对齐现有节点），
-    // 允许用户不重填 Key 也能把旧的 .com / .site / chatfire.site 配置一键切回国内 .cn 节点
-    const activeBase = huobaoSiteUrl.value
-    for (const preset of huobaoQuickConfigs.value) {
-      const targetBase = preset.base_url.replace(/^https?:\/\/api\.(?:firemux\.(?:cn|com|site)|chatfire\.site)/i, activeBase)
-      const existing = cfgs.value.find(c =>
-        c.name === preset.name
-        || (c.service_type === preset.service_type && c.provider === preset.provider && isFiremuxConfig(c))
-      )
-      if (existing) {
-        const mergedModels = [...new Set([...preset.model, ...(Array.isArray(existing.model) ? existing.model : [])])]
-        const payload = {
-          ...preset,
-          base_url: targetBase,
-          model: mergedModels,
-          ...(apiKey ? { api_key: apiKey } : {}),
-        }
-        await aiConfigAPI.update(existing.id, payload)
-      } else {
-        const payload = {
-          ...preset,
-          base_url: targetBase,
-          ...(apiKey ? { api_key: apiKey } : { reuse_key_from_config_id: donor?.id }),
-        }
-        await aiConfigAPI.create(payload)
-      }
-    }
-    toast.success(t('settings.ai.quickApplied'))
-    huobaoApiKey.value = ''
-    await loadCfgs()
-  } catch (e) {
-    toastError(e)
-  } finally {
-    huobaoSaving.value = false
   }
 }
 function startAddCfg(t) {
@@ -1572,7 +1435,7 @@ onMounted(() => { loadCfgs(); loadAgents(); loadAllSkills(); loadAgentPrompt(sel
 
 // ===== 应用内引导（设置页）：快捷配置 + 手动模板两步 =====
 const SETTINGS_TOUR = [
-  { element: '.quick-card', titleKey: 'tour.settings.quick.title', descKey: 'tour.settings.quick.desc', popoverSide: 'bottom' },
+  { element: '.ai-filter-toolbar', titleKey: 'tour.settings.quick.title', descKey: 'tour.settings.quick.desc', popoverSide: 'bottom' },
   { element: '.nav-item:has(.lucide-cpu), .nav-item:nth-of-type(1)', titleKey: 'tour.settings.nav.title', descKey: 'tour.settings.nav.desc', popoverSide: 'bottom' },
 ]
 onMounted(() => setTimeout(() => autoTour('settings', SETTINGS_TOUR, t), 800))
@@ -1820,139 +1683,6 @@ onBeforeUnmount(stopUsagePoll)
 .settings-head { margin-bottom: 22px; }
 .settings-title { font-size: 24px; font-weight: 750; letter-spacing: -0.025em; color: var(--text-0); }
 .settings-desc { font-size: 13.5px; color: var(--text-2); margin-top: 5px; }
-
-/* Quick Setup Hero Card */
-.quick-card {
-  padding: 24px 26px;
-  margin-bottom: 18px;
-  border-radius: 24px;
-  background:
-    radial-gradient(100% 130% at 0% 0%, var(--accent-bg) 0%, transparent 60%),
-    var(--surface-raised);
-  box-shadow: var(--shadow-md);
-}
-.quick-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.setup-title { font-size: 15.5px; font-weight: 700; color: var(--text-0); }
-.setup-desc { font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
-.huobao-site-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--accent-text);
-  text-decoration: none;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.huobao-site-link:hover { text-decoration: underline; }
-.huobao-quick-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 10px;
-  align-items: center;
-}
-.quick-catalog-toggle-row {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.quick-catalog-summary {
-  font-size: 12px;
-  color: var(--text-3);
-}
-.quick-catalog-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-1);
-  color: var(--text-2);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.quick-catalog-toggle:hover { color: var(--text-0); border-color: var(--border-hover); }
-.quick-catalog-toggle svg { transition: transform 0.18s; }
-.quick-catalog-toggle svg.is-open { transform: rotate(180deg); }
-
-.hqm-grid {
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-@media (max-width: 980px) {
-  .hqm-grid { grid-template-columns: 1fr; }
-}
-.hqm-col {
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--bg-1);
-  border: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.hqm-col-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text-2);
-  letter-spacing: 0.03em;
-}
-.hqm-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.hqm-provider {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  align-self: flex-start;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-2);
-  color: var(--text-1);
-  font-size: 10.5px;
-  font-weight: 650;
-  text-transform: uppercase;
-}
-.hqm-provider-icon { width: 12px; height: 12px; object-fit: contain; border-radius: 3px; }
-.hqm-chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.hqm-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-0);
-  color: var(--text-2);
-  font-size: 11px;
-}
-.hqm-chip.is-default {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-  color: var(--accent-text);
-  font-weight: 650;
-}
-.hqm-chip-price {
-  font-size: 10px;
-  color: var(--text-3);
-  padding-left: 6px;
-  border-left: 1px solid var(--border-subtle);
-}
 
 .ai-filter-toolbar {
   display: flex;
@@ -2407,7 +2137,6 @@ onBeforeUnmount(stopUsagePoll)
 @media (max-width: 860px) {
   .settings-layout { padding-top: 74px; }
   .settings-scroll { padding: 14px 18px 44px; }
-  .huobao-quick-row { grid-template-columns: 1fr; }
   .skills-layout { flex-direction: column; padding: 10px 18px 36px; overflow-y: auto; }
   .skills-agent-list { width: 100%; flex-direction: row; overflow-x: auto; padding: 8px; border-radius: 999px; }
   .skills-agent-title { display: none; }
