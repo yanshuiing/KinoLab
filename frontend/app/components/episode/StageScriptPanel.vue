@@ -7,7 +7,7 @@
         <h2 class="wizard-step-title">{{ isZh ? '剧本创作工作台' : t('episode.stage.script') }}</h2>
         <span class="wizard-step-sep" aria-hidden="true" />
         <span class="wizard-step-desc">
-          {{ isZh ? '左侧输入故事原文，一键由 AI 拆解场次与镜头动作；或跳过改写直接使用原文' : t('episode.script.emptyDesc') }}
+          {{ isZh ? '左侧放小说原文，右侧生成标准分场剧本（含场次/人物/可视化动作/对白）' : t('episode.script.emptyDesc') }}
         </span>
       </div>
       <div class="wizard-step-actions">
@@ -94,7 +94,7 @@
             :disabled="!localRaw.trim() || running"
             @click="$emit('skipRewrite')"
           >
-            {{ isZh ? '直接使用原文进入下一步' : t('episode.script.skipRewrite') }}
+            {{ isZh ? '直接使用原文' : t('episode.script.skipRewrite') }}
             <ArrowRight :size="13" />
           </button>
           <span v-if="!localRaw.trim() && isZh" class="foot-inline-tip">
@@ -107,22 +107,49 @@
       <section class="card script-pane-card is-target">
         <header class="script-card-head">
           <div class="script-card-title-group">
-            <span class="pane-icon-box is-indigo">
+            <span class="pane-icon-box is-accent">
               <Sparkles :size="14" />
             </span>
             <div class="pane-title-stack">
-              <strong class="script-card-title">{{ isZh ? 'AI 标准分镜剧本' : t('episode.script.rewrite') }}</strong>
-              <span class="pane-sub">{{ isZh ? '自动拆解场次、环境、人物对白与镜头动作' : 'Formatted Screenplay' }}</span>
+              <strong class="script-card-title">{{ isZh ? '标准分场剧本' : t('episode.script.rewrite') }}</strong>
+              <span class="pane-sub">{{ isZh ? '场次头 · 人物清单 · 可视化动作 · 情绪对白' : 'Formatted Screenplay' }}</span>
             </div>
           </div>
           <div class="script-card-head-right">
-            <span v-if="scriptLen" class="tag tag-success">{{ t('episode.script.charCount', { n: scriptLen }) }}</span>
-            <span v-else class="tag tag-accent">{{ isZh ? 'AI 自动排版' : 'AI Format' }}</span>
+            <!-- Reader / Editor Toggle -->
+            <div v-if="hasFormattedScript" class="seg sp-mode-seg">
+              <button type="button" class="seg-item" :class="{ active: viewMode === 'preview' }" @click="viewMode = 'preview'">
+                <BookOpen :size="12" />
+                <span>{{ isZh ? '排版预览' : 'Reader' }}</span>
+              </button>
+              <button type="button" class="seg-item" :class="{ active: viewMode === 'edit' }" @click="viewMode = 'edit'">
+                <Code2 :size="12" />
+                <span>{{ isZh ? '源码编辑' : 'Edit' }}</span>
+              </button>
+            </div>
+            <button
+              v-if="hasFormattedScript"
+              type="button"
+              class="btn btn-icon btn-sm"
+              :title="isZh ? '复制剧本' : 'Copy'"
+              @click="copyScript"
+            >
+              <Copy :size="13" />
+            </button>
+            <button
+              v-if="hasFormattedScript"
+              type="button"
+              class="btn btn-icon btn-sm"
+              :title="isZh ? '导出 Markdown' : 'Export .md'"
+              @click="downloadScript"
+            >
+              <Download :size="13" />
+            </button>
             <button
               v-if="!hasFormattedScript && !manualScriptMode"
               type="button"
               class="btn btn-sm"
-              @click="manualScriptMode = true"
+              @click="manualScriptMode = true; viewMode = 'edit'"
             >
               <PenLine :size="12" />
               {{ isZh ? '直接手写' : 'Manual' }}
@@ -144,59 +171,135 @@
             <Loader2 :size="26" class="animate-spin" />
           </div>
           <div class="guide-title">{{ agentStepLabel || t('episode.script.rewriting') }}</div>
-          <p class="guide-desc">{{ isZh ? 'AI 正在梳理人物关系、拆分场次并生成标准视觉剧本，请稍候…' : '' }}</p>
+          <p class="guide-desc">{{ isZh ? 'AI 正在拆分场次、整理出场人物并打磨可拍摄的动作与对白，请稍候…' : '' }}</p>
           <button type="button" class="btn btn-sm" @click="$emit('abort')">{{ t('common.cancel') }}</button>
         </div>
 
-        <!-- Designed Screenplay Blueprint Showcase (When Empty) -->
+        <!-- Designed Screenplay Blueprint Showcase (Aligned to Real Format) -->
         <div v-else-if="!hasFormattedScript && !manualScriptMode" class="script-blueprint-stage">
           <div class="blueprint-hero">
             <div class="blueprint-hero-badge">
               <Sparkles :size="20" />
             </div>
-            <h3 class="blueprint-hero-title">{{ isZh ? 'AI 智能拆解为标准分镜剧本' : t('episode.script.emptyTitle') }}</h3>
+            <h3 class="blueprint-hero-title">{{ isZh ? 'AI 改写为标准分场剧本' : t('episode.script.emptyTitle') }}</h3>
             <p class="blueprint-hero-desc">
               {{ isZh
-                ? '在左侧输入小说章节或故事大纲后点击「开始改写」，AI 将自动归纳场次环境、出场角色、景别运镜与人物对白。'
+                ? '输入小说章节或梗概后点击「开始改写」，AI 会自动划分场次、列出本场人物、去心理词并按对白接话逻辑排版（镜头语言留到第 3 步拆镜）。'
                 : t('episode.script.emptyDesc') }}
             </p>
           </div>
 
           <div class="blueprint-flow">
-            <span class="bp-step"><i class="bp-num">1</i>{{ isZh ? '输入故事原文' : 'Raw Story' }}</span>
+            <span class="bp-step"><i class="bp-num">1</i>{{ isZh ? '输入原文' : 'Raw Story' }}</span>
             <ArrowRight :size="13" class="bp-arrow" />
-            <span class="bp-step is-hi"><Sparkles :size="12" />{{ isZh ? 'AI 拆解场次与镜头' : 'AI Rewrite' }}</span>
+            <span class="bp-step is-hi"><Sparkles :size="12" />{{ isZh ? '分场改写 + 对白自检' : 'AI Rewrite' }}</span>
             <ArrowRight :size="13" class="bp-arrow" />
-            <span class="bp-step"><i class="bp-num">2</i>{{ isZh ? '提取角色与分镜' : 'Assets & Shots' }}</span>
+            <span class="bp-step"><i class="bp-num">2</i>{{ isZh ? '提取资产与拆镜' : 'Assets & Shots' }}</span>
           </div>
 
           <div class="blueprint-paper">
             <div class="bp-paper-head">
-              <span class="bp-scene-tag">{{ isZh ? '第 1 场 · 夜 · 外 · 霓虹雨巷' : 'SCENE 01 · NIGHT · EXT.' }}</span>
-              <span class="bp-demo-badge">{{ isZh ? '生成格式示意' : 'FORMAT PREVIEW' }}</span>
+              <span class="bp-scene-tag">{{ isZh ? '## S01 | 外景 · 咖啡馆屋檐 | 暴雨夜' : '## S01 | EXT. CAFE ALLEY | RAINY NIGHT' }}</span>
+              <span class="bp-demo-badge">{{ isZh ? '真实输出格式' : 'OUTPUT FORMAT' }}</span>
             </div>
             <div class="bp-paper-meta">
-              <span><strong>{{ isZh ? '出场角色：' : 'Cast: ' }}</strong>{{ isZh ? '林深（冷峻侦探）、苏晚（神秘委托人）' : 'Lin Shen, Su Wan' }}</span>
+              <span><strong>{{ isZh ? '人物：' : 'Cast: ' }}</strong>{{ isZh ? '林深、苏晚' : 'Lin Shen, Su Wan' }}</span>
             </div>
             <div class="bp-paper-lines">
-              <p class="bp-action">{{ isZh ? '△ 【近景】连绵夜雨敲打透明雨伞，街角霓虹灯牌在积水中映出斑斓倒影。林深站在屋檐下抬起手腕看表。' : '△ Close-up: Neon reflections shimmer across rain-soaked pavement.' }}</p>
-              <p class="bp-dialogue"><strong>{{ isZh ? '苏晚' : 'SU WAN' }}</strong>{{ isZh ? '（缓步走近，递出一封火漆信封）：只有你能查清三年前那场失踪案。' : ': Only you can uncover what happened three years ago.' }}</p>
-              <p class="bp-action">{{ isZh ? '△ 【特写】林深目光凝住信封上的暗金色家徽，指尖微微收紧。' : '△ Extreme close-up: His eyes lock onto the crest.' }}</p>
+              <p class="bp-action">{{ isZh ? '暴雨砸在透明雨伞上，霓虹灯牌在积水路面晃出碎光。林深站在屋檐下，拇指拨开停在十一点零五分的铜壳怀表。' : 'Rain hammers a clear umbrella as neon reflects on wet asphalt.' }}</p>
+              <p class="bp-dialogue"><strong>{{ isZh ? '苏晚' : 'SU WAN' }}</strong><em>{{ isZh ? '（压低声音，递出火漆信封）' : '(low, handing over envelope)' }}</em>{{ isZh ? '三年前美术馆失火，监控里最后出现的人不是馆长。' : 'The last person on tape three years ago was not the curator.' }}</p>
+              <p class="bp-dialogue"><strong>{{ isZh ? '林深' : 'LIN SHEN' }}</strong><em>{{ isZh ? '（没接信封，盯着火漆）' : '(eyeing the wax seal)' }}</em>{{ isZh ? '那你找我干什么？' : 'Then why bring this to me?' }}</p>
             </div>
           </div>
 
           <div class="blueprint-foot-cta">
             <span class="dim">{{ isZh ? '已在外部写好标准剧本？' : 'Already have a formatted script?' }}</span>
-            <button type="button" class="btn btn-sm" @click="manualScriptMode = true">
+            <button type="button" class="btn btn-sm" @click="manualScriptMode = true; viewMode = 'edit'">
               <PenLine :size="12" />
-              {{ isZh ? '切换为直接手写 / 粘贴标准剧本' : 'Write script directly' }}
+              {{ isZh ? '切换为直接手写 / 粘贴剧本' : 'Write script directly' }}
             </button>
           </div>
         </div>
 
-        <!-- Editable Formatted Screenplay -->
+        <!-- Populated Screenplay: Stats + Jump Bar + Reader/Editor -->
         <template v-else>
-          <div class="script-editor-body">
+          <!-- Compact Metrics & Scene Navigator Strip -->
+          <div v-if="hasFormattedScript" class="sp-stats-bar">
+            <div class="sp-metrics mono">
+              <span class="sp-metric"><b>{{ parsed.totalScenes }}</b> {{ isZh ? '场' : 'sc' }}</span>
+              <span class="sp-metric"><b>{{ parsed.totalDialogues }}</b> {{ isZh ? '句对白' : 'lines' }}</span>
+              <span class="sp-metric"><b>{{ parsed.allCharacters.length }}</b> {{ isZh ? '角色' : 'cast' }}</span>
+              <span class="sp-metric"><b>~{{ formatDuration(parsed.estimatedSeconds) }}</b></span>
+              <span class="sp-metric dim">{{ scriptLen }} {{ isZh ? '字' : 'ch' }}</span>
+            </div>
+
+            <div v-if="parsed.isStructured && parsed.scenes.length > 1 && viewMode === 'preview'" class="sp-scene-nav">
+              <button
+                v-for="sc in parsed.scenes"
+                :key="sc.id"
+                type="button"
+                class="sp-jump-pill mono"
+                :title="`${sc.location} ${sc.time}`"
+                @click="scrollToScene(sc.id)"
+              >
+                {{ sc.code }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Format Self-Check Warning Banner -->
+          <div v-if="parsed.warnings.length && hasFormattedScript" class="sp-warn-bar">
+            <TriangleAlert :size="13" />
+            <span>{{ parsed.warnings[0] }}</span>
+            <button v-if="localRaw.trim()" type="button" class="sp-warn-link" @click="$emit('rewrite')">
+              {{ isZh ? 'AI 重排格式 →' : 'Format with AI →' }}
+            </button>
+          </div>
+
+          <!-- Mode 1: Cinema-Paper Formatted Reader -->
+          <div v-if="viewMode === 'preview' && hasFormattedScript" ref="readerRef" class="sp-reader">
+            <article
+              v-for="sc in parsed.scenes"
+              :id="`sp-${sc.id}`"
+              :key="sc.id"
+              class="sp-scene-card"
+            >
+              <header class="sp-scene-head">
+                <span class="sp-scene-code mono">{{ sc.code }}</span>
+                <span v-if="sc.setting" class="sp-scene-setting">{{ sc.setting }}</span>
+                <strong class="sp-scene-loc">{{ sc.location }}</strong>
+                <span v-if="sc.time" class="sp-scene-time">{{ sc.time }}</span>
+                <span class="sp-scene-dur mono ml-auto">~{{ formatDuration(sc.estimatedSeconds) }}</span>
+              </header>
+
+              <div v-if="sc.cast.length" class="sp-cast-row">
+                <span class="sp-cast-lbl">{{ isZh ? '人物' : 'CAST' }}</span>
+                <span v-for="c in sc.cast" :key="c" class="sp-cast-chip">{{ c }}</span>
+              </div>
+
+              <div class="sp-blocks">
+                <template v-for="(blk, bi) in sc.blocks" :key="bi">
+                  <p v-if="blk.kind === 'action'" class="sp-action" @dblclick="viewMode = 'edit'">
+                    {{ blk.text }}
+                  </p>
+                  <div v-else-if="blk.kind === 'vo'" class="sp-vo" @dblclick="viewMode = 'edit'">
+                    <span class="sp-vo-tag">{{ isZh ? '旁白' : 'VO' }}</span>
+                    <span>{{ blk.text }}</span>
+                  </div>
+                  <div v-else class="sp-dialogue" @dblclick="viewMode = 'edit'">
+                    <div class="sp-dlg-head">
+                      <span class="sp-speaker">{{ blk.speaker }}</span>
+                      <span v-if="blk.cue" class="sp-cue">（{{ blk.cue }}）</span>
+                    </div>
+                    <p class="sp-dlg-text">{{ blk.text }}</p>
+                  </div>
+                </template>
+              </div>
+            </article>
+          </div>
+
+          <!-- Mode 2: Raw Editable Screenplay Textarea -->
+          <div v-else class="script-editor-body">
             <textarea
               class="script-pane-textarea is-screenplay"
               :value="localScript"
@@ -205,9 +308,10 @@
               @blur="$emit('saveScript')"
             />
           </div>
+
           <footer class="script-card-foot is-right">
             <span class="foot-ready-hint">
-              {{ isZh ? '失焦自动保存 · 确认剧本后即可自动提取角色、场景与道具' : '' }}
+              {{ viewMode === 'preview' ? (isZh ? '双击任意段落可切到源码编辑 · 确认后即可提取角色与场景' : '') : (isZh ? '失焦自动保存 · 切回「排版预览」可查看分场与时长统计' : '') }}
             </span>
             <button
               type="button"
@@ -226,9 +330,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ArrowRight, Columns2, FileText, History, Loader2, PenLine, Sparkles, WandSparkles } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import {
+  ArrowRight,
+  BookOpen,
+  Code2,
+  Columns2,
+  Copy,
+  Download,
+  FileText,
+  History,
+  Loader2,
+  PenLine,
+  Sparkles,
+  TriangleAlert,
+  WandSparkles,
+} from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
+import { toast } from 'vue-sonner'
+import { formatDuration, parseScreenplay } from '~/utils/screenplay'
 
 const props = defineProps<{
   scriptStep: number
@@ -260,8 +380,44 @@ const { t, locale } = useI18n()
 const isZh = computed(() => String(locale.value || 'zh').startsWith('zh'))
 const rawCollapsed = ref(false)
 const manualScriptMode = ref(false)
+const viewMode = ref<'preview' | 'edit'>('preview')
+const readerRef = ref<HTMLElement | null>(null)
 
 const hasFormattedScript = computed(() => Boolean(props.localScript?.trim() || props.scriptContent?.trim()))
+const effectiveScript = computed(() => props.localScript || props.scriptContent || '')
+const parsed = computed(() => parseScreenplay(effectiveScript.value))
+
+// Auto-switch to preview when AI rewrite finishes producing a structured script
+watch(() => props.running, (nowRun, prevRun) => {
+  if (prevRun && !nowRun && parsed.value.isStructured) {
+    viewMode.value = 'preview'
+  }
+})
+
+function scrollToScene(sceneId: string) {
+  const el = readerRef.value?.querySelector(`#sp-${sceneId}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function copyScript() {
+  try {
+    await navigator.clipboard.writeText(effectiveScript.value)
+    toast.success(isZh.value ? '已复制剧本全文' : 'Script copied')
+  } catch {
+    toast.error(isZh.value ? '复制失败' : 'Copy failed')
+  }
+}
+
+function downloadScript() {
+  const blob = new Blob([effectiveScript.value], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `episode-${props.episodeId || 'script'}.md`
+  a.click()
+  URL.revokeObjectURL(url)
+  toast.success(isZh.value ? '已导出 Markdown 剧本' : 'Exported Markdown')
+}
 
 function fillSampleStory() {
   const sample = `暴雨夜的旧城区霓虹闪烁。私家侦探林深站在“白噪音”咖啡馆屋檐下，手里捏着一枚停在十一点零五分的怀表。
