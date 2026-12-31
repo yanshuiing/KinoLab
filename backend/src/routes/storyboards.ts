@@ -3,6 +3,12 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db, getInsertId, schema } from '../db/index.js'
 import { success, created, now, badRequest } from '../utils/response.js'
 import { toSnakeCase } from '../utils/transform.js'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { DATA_ROOT } from '../utils/paths.js'
+import { checkFfmpegSuite, ffmpegPath } from '../utils/ffmpeg.js'
+import { resolveSafeStaticPath } from './mediaTools.js'
 import { logTaskPayload, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
 const app = new Hono()
@@ -212,7 +218,7 @@ app.put('/:id', async (c) => {
     image_prompt: 'imagePrompt', scene_id: 'sceneId', location: 'location',
     time: 'time', atmosphere: 'atmosphere', result: 'result',
     bgm_prompt: 'bgmPrompt', sound_effect: 'soundEffect',
-    video_url: 'videoUrl',
+    video_url: 'videoUrl', first_frame_image: 'firstFrameImage',
   }
 
   const updates: Record<string, any> = { updatedAt: now() }
@@ -240,6 +246,71 @@ app.put('/:id', async (c) => {
     propIds: body.prop_ids,
   })
   return success(c)
+})
+
+function runFfmpegFrame(args: string[], timeoutMs = 20_000): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL') } catch { /* ignore */ }
+      reject(new Error('提取尾帧超时'))
+    }, timeoutMs)
+    child.on('error', (err) => { clearTimeout(timer); reject(err) })
+    child.on('close', (code) => { clearTimeout(timer); resolve(code ?? 1) })
+  })
+}
+
+// POST /storyboards/:id/use-prev-last-frame — extract preceding shot's final frame as this shot's first_frame_image
+app.post('/:id/use-prev-last-frame', async (c) => {
+  const id = Number(c.req.param('id'))
+  const [sb] = await db.select().from(schema.storyboards)
+    .where(and(eq(schema.storyboards.id, id), isNull(schema.storyboards.deletedAt)))
+  if (!sb) return badRequest(c, '镜头不存在')
+
+  const siblings = await db.select().from(schema.storyboards)
+    .where(and(eq(schema.storyboards.episodeId, sb.episodeId), isNull(schema.storyboards.deletedAt)))
+  siblings.sort((a, b) => a.storyboardNumber - b.storyboardNumber)
+  const idx = siblings.findIndex(item => item.id === sb.id)
+  if (idx <= 0) return badRequest(c, '当前为第一镜，没有上一镜可衔接')
+
+  const prev = siblings[idx - 1]!
+  if (!prev.videoUrl?.trim()) return badRequest(c, `上一镜（分镜 ${prev.storyboardNumber}）尚未生成视频`)
+
+  const safeVideo = resolveSafeStaticPath(prev.videoUrl)
+  if (!safeVideo || !fs.existsSync(safeVideo.abs)) {
+    return badRequest(c, `上一镜（分镜 ${prev.storyboardNumber}）的视频文件不可用`)
+  }
+  const suite = await checkFfmpegSuite()
+  if (!suite.ffmpeg) return badRequest(c, '未检测到可用 ffmpeg，无法提取尾帧')
+
+  const outRel = `static/images/refs/sb-${sb.id}-prev-${prev.id}-${Date.now()}.jpg`
+  const outAbs = path.join(path.resolve(DATA_ROOT), outRel)
+  fs.mkdirSync(path.dirname(outAbs), { recursive: true })
+
+  // Seek 0.15s before EOF for clean last frame; fallback to first readable frame if ultra-short
+  let code = await runFfmpegFrame(['-y', '-sseof', '-0.15', '-i', safeVideo.abs, '-frames:v', '1', '-q:v', '2', outAbs])
+  if (code !== 0 || !fs.existsSync(outAbs) || fs.statSync(outAbs).size === 0) {
+    code = await runFfmpegFrame(['-y', '-i', safeVideo.abs, '-frames:v', '1', '-q:v', '2', outAbs])
+  }
+  if (code !== 0 || !fs.existsSync(outAbs) || fs.statSync(outAbs).size === 0) {
+    return badRequest(c, '提取上一镜尾帧失败')
+  }
+
+  await db.update(schema.storyboards)
+    .set({ firstFrameImage: outRel, updatedAt: now() })
+    .where(eq(schema.storyboards.id, sb.id))
+
+  logTaskSuccess('StoryboardAPI', 'use-prev-last-frame', {
+    storyboardId: sb.id,
+    sourceStoryboardId: prev.id,
+    sourceShotNumber: prev.storyboardNumber,
+    outRel,
+  })
+  return success(c, {
+    first_frame_image: outRel,
+    source_storyboard_id: prev.id,
+    source_storyboard_number: prev.storyboardNumber,
+  })
 })
 
 // DELETE /storyboards/:id

@@ -718,6 +718,18 @@
 
                       <div class="prompt-ref-dock-actions">
                         <button
+                          v-if="prevSbWithVideo"
+                          type="button"
+                          class="btn btn-sm"
+                          :disabled="extractingPrevFrameIds.includes(selectedSb?.id)"
+                          :title="locale.startsWith('zh') ? `抽取上一镜（分镜 ${prevSbWithVideo.storyboard_number || prevSbWithVideo.storyboardNumber}）尾帧作为本镜首帧参考` : 'Use previous shot last frame as first frame'"
+                          @click="usePrevLastFrame(selectedSb)"
+                        >
+                          <Loader2 v-if="extractingPrevFrameIds.includes(selectedSb?.id)" :size="11" class="animate-spin" />
+                          <Link2 v-else :size="11" />
+                          {{ locale.startsWith('zh') ? '承接上一镜尾帧' : 'Match Prev Frame' }}
+                        </button>
+                        <button
                           v-if="unboundMentionedAssets.length"
                           type="button"
                           class="btn btn-sm ref-sync-btn"
@@ -739,7 +751,39 @@
                       </div>
                     </div>
 
-                    <div v-if="boundRefSlots.length || unboundMentionedAssets.length" class="prompt-ref-strip">
+                    <div v-if="selectedSbFirstFrame || boundRefSlots.length || unboundMentionedAssets.length" class="prompt-ref-strip">
+                      <!-- Extracted Previous-Shot Continuity First Frame Card -->
+                      <div v-if="selectedSbFirstFrame" class="prompt-ref-card is-scene">
+                        <div class="prompt-ref-media">
+                          <button
+                            type="button"
+                            class="prompt-ref-thumb-btn"
+                            :aria-label="locale.startsWith('zh') ? '查看首帧衔接图' : 'Preview first frame'"
+                            @click.stop="openImageViewer(assetImageSrc({ imageUrl: selectedSbFirstFrame }), locale.startsWith('zh') ? '首帧衔接（上一镜尾帧）' : 'First Frame')"
+                          >
+                            <img
+                              :src="thumbOf(assetImageSrc({ imageUrl: selectedSbFirstFrame }))"
+                              :alt="locale.startsWith('zh') ? '首帧衔接' : 'First Frame'"
+                              loading="lazy"
+                              @error="thumbFallback($event, assetImageSrc({ imageUrl: selectedSbFirstFrame }))"
+                            />
+                          </button>
+                          <span class="prompt-ref-order mono is-scene">{{ locale.startsWith('zh') ? '首帧' : '1ST' }}</span>
+                          <button
+                            type="button"
+                            class="prompt-ref-del-btn"
+                            :title="locale.startsWith('zh') ? '移除首帧衔接' : 'Remove first frame'"
+                            @click.stop="clearFirstFrame(selectedSb)"
+                          >
+                            <X :size="11" />
+                          </button>
+                        </div>
+                        <div class="prompt-ref-foot">
+                          <div class="prompt-ref-name-row">
+                            <span class="prompt-ref-name truncate">{{ locale.startsWith('zh') ? '首帧衔接' : 'First Frame' }}</span>
+                          </div>
+                        </div>
+                      </div>
                       <!-- Bound Active Reference Visual Cards -->
                       <div
                         v-for="slot in boundRefSlots"
@@ -3656,6 +3700,48 @@ function gotoGenerateRefAsset(asset) {
   }
 }
 
+const extractingPrevFrameIds = ref([])
+const selectedSbFirstFrame = computed(() => {
+  const sb = selectedSb.value
+  return sb ? (sb.first_frame_image || sb.firstFrameImage || '') : ''
+})
+const prevSbWithVideo = computed(() => {
+  const cur = selectedSb.value
+  if (!cur) return null
+  const ordered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+  const idx = ordered.findIndex(item => item.id === cur.id)
+  if (idx <= 0) return null
+  const prev = ordered[idx - 1]
+  const url = prev?.video_url || prev?.videoUrl || ''
+  return url ? prev : null
+})
+async function usePrevLastFrame(sb) {
+  if (!sb?.id || extractingPrevFrameIds.value.includes(sb.id)) return
+  extractingPrevFrameIds.value.push(sb.id)
+  try {
+    const res = await storyboardAPI.usePrevLastFrame(sb.id)
+    sb.first_frame_image = res.first_frame_image
+    sb.firstFrameImage = res.first_frame_image
+    toast.success(locale.value.startsWith('zh') ? `已提取分镜 ${res.source_storyboard_number} 尾帧作为本镜首帧参考` : 'Extracted previous shot last frame')
+    await refresh()
+  } catch (e) {
+    toastError(e)
+  } finally {
+    extractingPrevFrameIds.value = extractingPrevFrameIds.value.filter(id => id !== sb.id)
+  }
+}
+async function clearFirstFrame(sb) {
+  if (!sb?.id) return
+  try {
+    await storyboardAPI.update(sb.id, { first_frame_image: null })
+    sb.first_frame_image = null
+    sb.firstFrameImage = null
+    toast.success(locale.value.startsWith('zh') ? '已移除首帧衔接' : 'Removed first frame')
+  } catch (e) {
+    toastError(e)
+  }
+}
+
 function getShotReferenceImages(sb) {
   const refs = []
   const pushRef = (value) => {
@@ -4226,7 +4312,10 @@ async function genVid(sb, opts = {}) {
   const forceNew = opts.forceNew || latest?.status === 'failed'
   if (forceNew && !window.confirm(t('episode.recovery.confirmNew'))) return
   const referenceImages = getShotReferenceImages(sb)
-  // 参考素材完全来自分镜绑定的角色/场景/道具图片
+  const firstFrameRaw = sb.first_frame_image || sb.firstFrameImage || ''
+  const selectedVideoOpt = videoModelOptions.value.find(o => o.value === videoModel.value)
+  const isAliyunProvider = /aliyun/i.test(String(selectedVideoOpt?.provider || ''))
+  // 参考素材完全来自分镜绑定的角色/场景/道具图片；非阿里云模型同时透传首帧衔接图
   const params = {
     storyboard_id: sb.id,
     drama_id: dramaId,
@@ -4237,6 +4326,7 @@ async function genVid(sb, opts = {}) {
     model: bareModelName(videoModel.value) || undefined,
     config_id: ownerConfigId(videoModelOptions.value, videoModel.value),
     reference_image_urls: referenceImages,
+    ...((firstFrameRaw && !isAliyunProvider) ? { first_frame_url: firstFrameRaw } : {}),
   }
   if (!params.prompt && !referenceImages.length) {
     toast.error(t('episode.vid.needRefOrPrompt'))
