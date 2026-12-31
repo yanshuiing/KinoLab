@@ -321,6 +321,17 @@
           </template>
 
           <div class="ic-insp-actions">
+            <button
+              v-if="selectedVideoUrl"
+              type="button"
+              class="btn btn-sm w-full"
+              :disabled="inspectingVideo"
+              title="使用 ffprobe/ffmpeg 量取规格并提取首帧、10% 构图网格、2fps 4×3 拼图到画布"
+              @click="inspectSelectedVideo"
+            >
+              <Grid3X3 :size="13" />
+              <span>{{ inspectingVideo ? '拆解中…' : '拆解参考视频（网格/拼图）' }}</span>
+            </button>
             <button v-if="singleSelectedNode.meta?.episodeNumber" type="button" class="btn btn-sm w-full" @click="emit('open-episode', singleSelectedNode)">
               <ExternalLink :size="13" />
               <span>打开分集工作台</span>
@@ -336,6 +347,17 @@
         <template v-else-if="selectedIds.length > 1">
           <p class="ic-hint">已选中 <b>{{ selectedIds.length }}</b> 个节点。可直接拖拽移动，或使用快捷操作：</p>
           <div class="ic-insp-actions">
+            <button
+              v-if="selectedImageUrls.length >= 2 && selectedImageUrls.length <= 4"
+              type="button"
+              class="btn btn-sm btn-primary w-full"
+              :disabled="buildingSheet"
+              title="借鉴写真馆质检流程：把 2–4 张图拼成 2×2 对比表，方便检查人脸/手指/穿帮"
+              @click="buildContactSheetFromSelected"
+            >
+              <Grid3X3 :size="13" />
+              <span>{{ buildingSheet ? '拼图中…' : `生成 2×2 质检拼图 (${selectedImageUrls.length}张)` }}</span>
+            </button>
             <button type="button" class="btn btn-sm w-full" @click="duplicateSelected">
               <Copy :size="13" />
               <span>复制选中节点</span>
@@ -457,8 +479,9 @@ import {
   Upload,
   User,
 } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
 import { toastError } from '~/composables/useToast'
-import { uploadAPI } from '~/composables/useApi'
+import { mediaToolsAPI, uploadAPI } from '~/composables/useApi'
 import CanvasNodeCard from './CanvasNodeCard.vue'
 import CanvasMiniMap from './CanvasMiniMap.vue'
 import type { CanvasEdge, CanvasEdgeKind, CanvasNode, CanvasNodeType, CanvasSettings, CanvasToolMode, CanvasViewport } from './types'
@@ -507,6 +530,8 @@ const draggingIds = ref<string[]>([])
 const inspectorOpen = ref(true)
 const showShortcuts = ref(false)
 const uploadingMedia = ref(false)
+const inspectingVideo = ref(false)
+const buildingSheet = ref(false)
 const contextMenu = ref<{ screenX: number; screenY: number; wx: number; wy: number; node?: CanvasNode } | null>(null)
 
 // Undo / Redo history
@@ -618,6 +643,22 @@ const selectedEdge = computed(() =>
 )
 
 const storyboardCount = computed(() => props.nodes.filter(n => n.type === 'storyboard').length)
+
+const selectedVideoUrl = computed(() => {
+  const n = singleSelectedNode.value
+  if (!n) return ''
+  if (n.type === 'video' && n.mediaUrl) return n.mediaUrl
+  if (n.type === 'storyboard' && n.meta?.videoUrl) return String(n.meta.videoUrl)
+  return ''
+})
+
+const selectedImageUrls = computed(() =>
+  props.nodes
+    .filter(n => selectedIds.value.includes(n.id))
+    .map(n => n.thumbnail || (n.type === 'image' || n.type === 'character' || n.type === 'scene' || n.type === 'prop' ? n.mediaUrl : ''))
+    .filter((u): u is string => Boolean(u && u.includes('/static/')))
+    .slice(0, 4),
+)
 
 const inspectorTitle = computed(() => {
   if (singleSelectedNode.value) return nodeTypeMeta(singleSelectedNode.value.type).label + '属性'
@@ -1023,6 +1064,94 @@ function deleteSelected() {
   emit('update:nodes', props.nodes.filter(n => !delSet.has(n.id)))
   emit('update:edges', props.edges.filter(e => !delSet.has(e.source) && !delSet.has(e.target)))
   selectedIds.value = []
+}
+
+async function inspectSelectedVideo() {
+  const n = singleSelectedNode.value
+  const url = selectedVideoUrl.value
+  if (!n || !url) return
+  inspectingVideo.value = true
+  try {
+    const res = await mediaToolsAPI.inspectVideo(url)
+    const { specs, first_frame_url, grid_frame_url, sheet_url } = res
+    const specText = `${specs.width}×${specs.height} · ${specs.aspect_ratio} · ${specs.fps}fps · ${specs.duration_sec}s${specs.has_audio ? ' · 含音轨' : ''}`
+    pushHistory()
+    const baseX = n.x + n.width + 72
+    const newNodes: CanvasNode[] = []
+    const newEdges: CanvasEdge[] = []
+    const items = [
+      { url: first_frame_url, title: `${n.title} · 首帧`, h: 190 },
+      { url: grid_frame_url, title: `${n.title} · 10% 网格`, h: 190 },
+      { url: sheet_url, title: `${n.title} · 2fps 4×3 拼图`, h: 210 },
+    ]
+    let cy = n.y
+    for (const item of items) {
+      if (!item.url) continue
+      const id = uid('img')
+      newNodes.push({
+        id,
+        type: 'image',
+        title: item.title,
+        x: baseX,
+        y: cy,
+        width: 280,
+        height: item.h,
+        zIndex: 3,
+        mediaUrl: item.url,
+        thumbnail: item.url,
+        status: 'completed',
+        content: specText,
+      })
+      newEdges.push({ id: uid('e'), source: n.id, target: id, kind: 'reference', label: '拆解' })
+      cy += item.h + 24
+    }
+    if (newNodes.length) {
+      emit('update:nodes', [...props.nodes, ...newNodes])
+      emit('update:edges', [...props.edges, ...newEdges])
+      toast.success(`拆解完成：${specText}`)
+    }
+  } catch (e: any) {
+    toastError(e?.message || '视频拆解失败')
+  } finally {
+    inspectingVideo.value = false
+  }
+}
+
+async function buildContactSheetFromSelected() {
+  const urls = selectedImageUrls.value
+  if (urls.length < 2) return
+  buildingSheet.value = true
+  try {
+    const res = await mediaToolsAPI.contactSheet(urls, 'landscape')
+    const picked = props.nodes.filter(n => selectedIds.value.includes(n.id))
+    const maxX = Math.max(...picked.map(n => n.x + n.width))
+    const avgY = Math.round(picked.reduce((s, n) => s + n.y, 0) / picked.length)
+    const sheetId = uid('img')
+    pushHistory()
+    const sheetNode: CanvasNode = {
+      id: sheetId,
+      type: 'image',
+      title: `2×2 质检拼图 (${res.count}张)`,
+      x: maxX + 80,
+      y: avgY,
+      width: 360,
+      height: 240,
+      zIndex: 3,
+      mediaUrl: res.url,
+      thumbnail: res.url,
+      status: 'completed',
+      content: '检查：五官一致性 / 手指数量 / 镜像反射 / 穿帮杂物 / 表情是否重复',
+    }
+    const newEdges = picked.map(n => ({ id: uid('e'), source: n.id, target: sheetId, kind: 'reference' as const }))
+    emit('update:nodes', [...props.nodes, sheetNode])
+    emit('update:edges', [...props.edges, ...newEdges])
+    selectedIds.value = [sheetId]
+    toast.success('已生成 2×2 质检拼图节点')
+  } catch (e: any) {
+    toastError(e?.message || '拼图生成失败')
+  } finally {
+    buildingSheet.value = false
+  }
 }
 
 function runAutoLayout() {

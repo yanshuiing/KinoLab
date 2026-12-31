@@ -240,3 +240,14 @@ export const canvasAPI = {
     api.post(`/canvases/from-drama/${dramaId}`, payload || {}),
   syncDrama: (id: number) => api.post(`/canvases/${id}/sync-drama`),
 }
+
+export const mediaToolsAPI = {
+  inspectVideo: (url: string) => api.post<{
+    specs: { width: number; height: number; aspect_ratio: string; fps: number; duration_sec: number; video_codec: string; has_audio: boolean }
+    first_frame_url: string | null
+    grid_frame_url: string | null
+    sheet_url: string | null
+  }>('/media-tools/inspect-video', { url }),
+  contactSheet: (urls: string[], aspect: 'portrait' | 'landscape' = 'landscape') =>
+    api.post<{ url: string; path: string; count: number }>('/media-tools/contact-sheet', { urls, aspect }),
+}

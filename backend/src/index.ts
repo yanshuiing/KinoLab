@@ -26,6 +26,7 @@ import storage from './routes/storage.js'
 import serverUpdate from './routes/serverUpdate.js'
 import auth from './routes/auth.js'
 import canvases from './routes/canvases.js'
+import mediaTools from './routes/mediaTools.js'
 import { apiAuthMiddleware, staticAuthMiddleware } from './middleware/auth.js'
 import { requestLogger, errorHandler } from './middleware/logger.js'
 import { resumeInterruptedTasks } from './services/generation.js'
@@ -100,6 +101,7 @@ api.route('/storage', storage)
 api.route('/settings', settings)
 api.route('/server-update', serverUpdate)
 api.route('/canvases', canvases)
+api.route('/media-tools', mediaTools)
 
 app.route('/api/v1', api)
 

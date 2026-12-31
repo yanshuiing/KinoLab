@@ -10,7 +10,8 @@ import { toSnakeCase, toSnakeCaseArray } from '../utils/transform.js'
 import { generateImage } from '../services/generation.js'
 import { getDramaStylePrompt } from '../services/style-preset.js'
 import { ensureCharacterFinalPrompt, ensureCharacterStylingFinalPrompt } from '../services/final-prompt.js'
-import { buildAnchoredStylingImagePrompt, getStylingsByCharacterIds } from '../services/character-stylings.js'
+import { buildAnchoredStylingImagePrompt,
+  prepareDualFaceReferences, getStylingsByCharacterIds } from '../services/character-stylings.js'
 import { logTaskError, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
 const app = new Hono()
@@ -223,7 +224,7 @@ app.post('/batch-generate-images', async (c) => {
             stylingId: st.id,
             dramaId: char.dramaId,
             prompt,
-            referenceImages: hasBasePortrait ? [char.imageUrl!] : undefined,
+            referenceImages: hasBasePortrait ? await prepareDualFaceReferences(char.imageUrl!) : undefined,
             model: body.model,
             size: CHARACTER_IMAGE_SIZE,
             configId: body.config_id ?? ep.imageConfigId ?? undefined,
@@ -395,7 +396,7 @@ app.post('/:id/stylings/:stylingId/generate-image', async (c) => {
       stylingId,
       dramaId: char.dramaId,
       prompt,
-      referenceImages: hasBasePortrait ? [char.imageUrl!] : undefined,
+      referenceImages: hasBasePortrait ? await prepareDualFaceReferences(char.imageUrl!) : undefined,
       model: body.model,
       size: CHARACTER_IMAGE_SIZE,
       configId: body.config_id ?? ep.imageConfigId ?? undefined,
