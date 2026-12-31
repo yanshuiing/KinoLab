@@ -1086,7 +1086,7 @@ onMounted(load)
   flex-direction: column;
   gap: 16px;
   padding: 20px 22px 16px;
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   animation: fadeUp 0.32s var(--ease-out) both;
   transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
@@ -1255,7 +1255,7 @@ onMounted(load)
   gap: 10px;
   min-height: 132px;
   padding: 16px;
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   text-align: center;
   color: var(--text-2);
   font-size: 13.5px;
@@ -1339,7 +1339,7 @@ onMounted(load)
 .character-asset-card {
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   cursor: pointer;
   transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
@@ -1484,7 +1484,7 @@ onMounted(load)
   color: #2e323d;
   font-size: 10.5px;
   font-weight: 650;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--shadow-xs);
 }
 :root[data-theme="dark"] .asset-cover-badge {
   background: rgba(20, 22, 30, 0.75);

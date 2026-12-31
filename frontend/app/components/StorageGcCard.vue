@@ -113,7 +113,7 @@ async function cleanOrphans() {
   gap: 8px;
 }
 .gc-result-row {
-  padding: 12px 16px;
+  padding: 14px 20px;
   display: flex;
   flex-direction: column;
   gap: 8px;

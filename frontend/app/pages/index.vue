@@ -678,7 +678,7 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
   bottom: 10px;
   padding: 2px 7px;
   border-radius: 5px;
-  background: rgba(15, 23, 42, 0.65);
+  background: rgba(12, 12, 14, 0.76);
   color: #fff;
   font-family: var(--font-mono);
   font-size: 10.5px;

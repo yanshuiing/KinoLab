@@ -167,7 +167,7 @@ onMounted(loadRelay)
   margin-top: 14px;
 }
 .relay-body {
-  padding: 14px 16px 16px;
+  padding: 16px 20px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -185,12 +185,12 @@ onMounted(loadRelay)
 .relay-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
+  gap: 12px 14px;
 }
 .relay-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-1);
 }

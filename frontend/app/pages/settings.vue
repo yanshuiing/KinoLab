@@ -1741,7 +1741,7 @@ onBeforeUnmount(stopUsagePoll)
 .model-add-row .input { flex: 1; }
 
 /* Manual Provider Templates */
-.setup-panel { padding: 20px 24px; margin-bottom: 18px; border-radius: 24px; }
+.setup-panel { padding: 20px 24px; margin-bottom: 18px; border-radius: var(--radius-lg); }
 .setup-panel-head {
   display: flex;
   align-items: flex-start;
@@ -1798,29 +1798,29 @@ onBeforeUnmount(stopUsagePoll)
   background: var(--seg-active-bg);
   color: var(--text-0);
   font-weight: 650;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--shadow-xs);
 }
 
 /* Service Groups */
 .sections { display: flex; flex-direction: column; gap: 18px; }
-.svc-group { overflow: hidden; border-radius: 24px; contain: layout style; }
+.svc-group { overflow: hidden; border-radius: var(--radius-lg); }
 .svc-group-head {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 22px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .svc-group-heading { min-width: 0; }
 .svc-group-title { font-size: 14.5px; font-weight: 700; color: var(--text-0); }
 .svc-group-sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
-.config-row { display: flex; align-items: center; gap: 14px; padding: 14px 22px; }
+.config-row { display: flex; align-items: center; gap: 14px; padding: 14px 20px; }
 .config-row + .config-row { border-top: 1px solid var(--border-subtle); }
 .ai-config-row {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 22px;
+  padding: 16px 20px;
   transition: opacity 0.16s;
 }
 .ai-config-row.is-disabled { opacity: 0.6; }
@@ -1937,12 +1937,12 @@ onBeforeUnmount(stopUsagePoll)
   border-color: var(--accent-border);
   background: var(--accent-bg);
 }
-.config-empty { font-size: 12.5px; color: var(--text-3); padding: 16px 22px; }
+.config-empty { font-size: 12.5px; color: var(--text-3); padding: 16px 20px; }
 .config-switch { display: inline-flex; flex-shrink: 0; cursor: pointer; }
 .btn-icon.btn-sm { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }
 
 /* Agent Studio */
-.agent-card { overflow: hidden; border-radius: 24px; }
+.agent-card { overflow: hidden; border-radius: var(--radius-lg); }
 .agent-type-badge {
   width: 36px;
   height: 36px;
@@ -1966,7 +1966,7 @@ onBeforeUnmount(stopUsagePoll)
   padding: 12px 20px;
   border-bottom: 1px solid var(--border-subtle);
 }
-.agent-pane-tabs-wrap { padding: 0; margin-bottom: 16px; overflow: hidden; border-radius: 24px; }
+.agent-pane-tabs-wrap { padding: 0; margin-bottom: 16px; overflow: hidden; border-radius: var(--radius-lg); }
 .agent-pane-tabs-nav {
   display: inline-flex;
   padding: 4px;
@@ -2007,7 +2007,7 @@ onBeforeUnmount(stopUsagePoll)
 .skills-agent-list {
   width: 230px;
   flex-shrink: 0;
-  border-radius: 24px;
+  border-radius: var(--radius-lg);
   background: var(--island-bg);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -2066,7 +2066,7 @@ onBeforeUnmount(stopUsagePoll)
 .skills-head .settings-title { line-height: 28px; }
 .skills-head-badge { width: 34px; height: 34px; font-size: 16px; }
 .skills-head-copy { min-width: 0; }
-.skills-empty { padding: 48px 24px; text-align: center; border-radius: 24px; }
+.skills-empty { padding: 48px 24px; text-align: center; border-radius: var(--radius-lg); }
 .skills-empty-icon {
   width: 56px;
   height: 56px;
@@ -2082,7 +2082,7 @@ onBeforeUnmount(stopUsagePoll)
 .skills-empty-desc { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
 
 .skill-list { display: flex; flex-direction: column; gap: 12px; }
-.skill-card { overflow: hidden; border-radius: 20px; }
+.skill-card { overflow: hidden; border-radius: var(--radius-lg); }
 .skill-card-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; cursor: pointer; transition: background 0.15s; }
 .skill-card-head:hover { background: var(--bg-hover); }
 .skill-card-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border-subtle); }
@@ -2135,7 +2135,6 @@ onBeforeUnmount(stopUsagePoll)
 }
 
 @media (max-width: 860px) {
-  .settings-layout { padding-top: 74px; }
   .settings-scroll { padding: 14px 18px 44px; }
   .skills-layout { flex-direction: column; padding: 10px 18px 36px; overflow-y: auto; }
   .skills-agent-list { width: 100%; flex-direction: row; overflow-x: auto; padding: 8px; border-radius: 999px; }
