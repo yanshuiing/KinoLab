@@ -88,6 +88,10 @@
         <button class="btn btn-ghost btn-icon btn-sm tour-help-btn" :title="t('tour.helpTitle')" @click="$emit('startTour')">
           <CircleHelp :size="15" :stroke-width="1.8" />
         </button>
+        <button class="btn btn-sm" :title="t('layout.nav.canvas')" @click="$emit('openCanvas')">
+          <Workflow :size="14" :stroke-width="1.9" />
+          <span>{{ t('layout.nav.canvas') }}</span>
+        </button>
         <button class="btn btn-sm task-drawer-trigger" @click="$emit('openTasks')">
           <ListTodo :size="14" :stroke-width="1.9" />
           <span>{{ t('episode.topbar.tasks') }}</span>
@@ -99,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeft, CircleHelp, Clapperboard, ListTodo } from 'lucide-vue-next'
+import { ArrowLeft, CircleHelp, Clapperboard, ListTodo, Workflow } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import LocaleSwitcher from '~/components/LocaleSwitcher.vue'
 import ThemeToggle from '~/components/ThemeToggle.vue'
@@ -139,6 +143,7 @@ defineEmits<{
   (e: 'startTour'): void
   (e: 'refresh'): void
   (e: 'openTasks'): void
+  (e: 'openCanvas'): void
 }>()
 
 const { t } = useI18n()

@@ -54,7 +54,8 @@
   "layout": {
     "nav": {
       "projects": "프로젝트",
-      "settings": "설정"
+      "settings": "설정",
+      "canvas": "캔버스"
     },
     "banner": {
       "missing": "{types} 모델이 아직 설정되지 않아 AI 기능을 사용할 수 없습니다",
@@ -180,7 +181,8 @@
       "charCount": "캐릭터 {n}",
       "sceneCount": "장면 {n}",
       "epCount": "{n}화",
-      "addEpisode": "화 추가"
+      "addEpisode": "화 추가",
+      "openCanvas": "무한 캔버스"
     },
     "tabs": {
       "episodes": "에피소드 목록",

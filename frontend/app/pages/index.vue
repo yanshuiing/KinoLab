@@ -12,6 +12,10 @@
           <button class="btn btn-icon btn-ghost tour-help-btn" :title="t('tour.helpTitle')" @click="startTour('index', INDEX_TOUR, t)">
             <CircleHelp :size="16" :stroke-width="1.8" />
           </button>
+          <button class="btn btn-lg" @click="navigateTo('/canvas')">
+            <Workflow :size="15" :stroke-width="1.9" />
+            {{ t('layout.nav.canvas') }}
+          </button>
           <button class="btn btn-primary btn-lg" @click="showCreate = true">
             <Plus :size="16" :stroke-width="2.2" />
             {{ t('index.create') }}
@@ -117,6 +121,7 @@
                   </button>
                 </template>
                 <AppMenuItem @click="activeMenuId = null; openDrama(d)">{{ t('index.openProject') }}</AppMenuItem>
+                <AppMenuItem @click="activeMenuId = null; openDramaCanvas(d)">{{ t('detail.head.openCanvas') }}</AppMenuItem>
                 <AppMenuItem danger @click="activeMenuId = null; dramaToDelete = d">{{ t('index.deleteProject') }}</AppMenuItem>
               </AppMenu>
             </div>
@@ -215,8 +220,9 @@ import {
   Search,
   MoreHorizontal,
   Sparkles,
+  Workflow,
 } from 'lucide-vue-next'
-import { dramaAPI, stylePresetAPI } from '~/composables/useApi'
+import { canvasAPI, dramaAPI, stylePresetAPI } from '~/composables/useApi'
 import { thumbOf, thumbFallback } from '~/composables/useMedia'
 import BaseSelect from '~/components/BaseSelect.vue'
 import { startTour, autoTour } from '~/composables/useTour'
@@ -233,10 +239,10 @@ const brokenPosters = ref(new Set())
 
 // Soft artistic aura palettes for projects without cover images yet
 const ART_SURFACES = [
-  'linear-gradient(135deg, rgba(139, 92, 246, 0.13) 0%, rgba(236, 72, 153, 0.09) 100%)',
-  'linear-gradient(135deg, rgba(56, 189, 248, 0.13) 0%, rgba(99, 102, 241, 0.1) 100%)',
-  'linear-gradient(135deg, rgba(251, 146, 60, 0.13) 0%, rgba(244, 114, 182, 0.1) 100%)',
-  'linear-gradient(135deg, rgba(52, 211, 153, 0.13) 0%, rgba(56, 189, 248, 0.09) 100%)',
+  'linear-gradient(145deg, rgba(224, 108, 66, 0.18) 0%, rgba(24, 24, 28, 0.42) 100%)',
+  'linear-gradient(145deg, rgba(69, 160, 151, 0.18) 0%, rgba(24, 24, 28, 0.42) 100%)',
+  'linear-gradient(145deg, rgba(217, 160, 74, 0.18) 0%, rgba(24, 24, 28, 0.42) 100%)',
+  'linear-gradient(145deg, rgba(93, 144, 220, 0.18) 0%, rgba(24, 24, 28, 0.42) 100%)',
 ]
 function pastelGradient(idx) {
   return { background: ART_SURFACES[idx % ART_SURFACES.length] }
@@ -388,6 +394,15 @@ async function confirmDelDrama() {
     toastError(e)
   } finally {
     deletingDrama.value = false
+  }
+}
+
+async function openDramaCanvas(d) {
+  try {
+    const c = await canvasAPI.fromDrama(d.id, { reuse_existing: true })
+    if (c?.id) navigateTo(`/canvas/${c.id}`)
+  } catch (e) {
+    toastError(e)
   }
 }
 
@@ -631,7 +646,7 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
 
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #94a3b8; }
 .status-dot.on { background: #10b981; }
-.status-dot.done { background: #4f46e5; }
+.status-dot.done { background: var(--accent); }
 
 .more-wrap { position: absolute; top: 10px; right: 10px; z-index: 2; }
 .glass-icon-btn {
@@ -670,6 +685,16 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
   font-weight: 600;
 }
 
+.gallery-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.36) 100%);
+  pointer-events: none;
+  opacity: 0.72;
+  transition: opacity 0.2s var(--ease-out);
+}
+.gallery-card:hover .gallery-cover::after { opacity: 1; }
 .gallery-caption {
   padding: 13px 15px 14px;
   display: flex;

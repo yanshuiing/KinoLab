@@ -25,6 +25,7 @@
       @start-tour="startTour('episode', EPISODE_TOUR, t)"
       @refresh="refresh"
       @open-tasks="openTaskDrawer"
+      @open-canvas="openEpisodeCanvas"
     />
 
     <div class="studio-body">
@@ -1359,7 +1360,7 @@ import {
   Play, Square, SkipBack, SkipForward, Maximize2, Film,
   Link2, AtSign, Sparkles, Check,
 } from 'lucide-vue-next'
-import { api, dramaAPI, episodeAPI, storyboardAPI, characterAPI, sceneAPI, propAPI, taskAPI, mergeAPI, aiConfigAPI, uploadAPI } from '~/composables/useApi'
+import { api, canvasAPI, dramaAPI, episodeAPI, storyboardAPI, characterAPI, sceneAPI, propAPI, taskAPI, mergeAPI, aiConfigAPI, uploadAPI } from '~/composables/useApi'
 import { startTour, autoTour } from '~/composables/useTour'
 import { useAgent } from '~/composables/useAgent'
 import { useFiremuxPricing } from '~/composables/useFiremuxPricing'
@@ -1574,6 +1575,16 @@ const genTasks = ref([])
 const genMerges = ref([])
 const taskDrawer = ref(false)
 let genTasksTimer = null
+
+async function openEpisodeCanvas() {
+  try {
+    const targetEpId = epId.value || undefined
+    const c = await canvasAPI.fromDrama(dramaId, { episode_id: targetEpId, reuse_existing: true })
+    if (c?.id) navigateTo(`/canvas/${c.id}`)
+  } catch (e) {
+    toastError(e?.message || '打开画布失败')
+  }
+}
 
 function openTaskDrawer() {
   taskDrawer.value = true

@@ -25,12 +25,18 @@
           </span>
         </div>
       </div>
-      <button class="btn btn-primary head-action" @click="openAddEpisode">
+      <div class="head-actions-group">
+        <button class="btn head-action" type="button" @click="openDramaCanvas">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h3a3 3 0 0 1 3 3v6"/></svg>
+          {{ t('detail.head.openCanvas') }}
+        </button>
+        <button class="btn btn-primary head-action" @click="openAddEpisode">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
         {{ t('detail.head.addEpisode') }}
       </button>
+      </div>
     </div>
 
     <!-- 主 Tab：剧集列表 / 素材库 -->
@@ -567,7 +573,7 @@
 import { toast } from 'vue-sonner'
 import { toastError } from '~/composables/useToast'
 import { useI18n } from 'vue-i18n'
-import { dramaAPI, episodeAPI, characterAPI, sceneAPI, propAPI, uploadAPI } from '~/composables/useApi'
+import { canvasAPI, dramaAPI, episodeAPI, characterAPI, sceneAPI, propAPI, uploadAPI } from '~/composables/useApi'
 import BaseSelect from '~/components/BaseSelect.vue'
 
 const { t, locale } = useI18n()
@@ -646,6 +652,15 @@ async function load() {
     drama.value = await dramaAPI.get(dramaId)
   } catch (e) {
     toastError(e)
+  }
+}
+
+async function openDramaCanvas() {
+  try {
+    const c = await canvasAPI.fromDrama(drama.value.id, { reuse_existing: true })
+    if (c?.id) navigateTo(`/canvas/${c.id}`)
+  } catch (e) {
+    toastError(e?.message || '打开画布失败')
   }
 }
 
@@ -937,6 +952,7 @@ onMounted(load)
 }
 
 /* Clean Series Header Card */
+.head-actions-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .page-head {
   display: flex;
   align-items: center;
@@ -1672,7 +1688,8 @@ onMounted(load)
 
 @media (max-width: 860px) {
   .page { padding: 80px 20px 44px; }
-  .page-head { flex-wrap: wrap; }
+  .head-actions-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.page-head { flex-wrap: wrap; }
   .page-title { font-size: 22px; }
   .page-tabs { margin-left: 0; }
   .ep-grid { grid-template-columns: 1fr; }

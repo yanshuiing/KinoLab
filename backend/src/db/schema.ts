@@ -323,3 +323,21 @@ export const episodeSnapshots = sqliteTable('episode_snapshots', {
   payload: text('payload').notNull(),
   createdAt: text('created_at').notNull(),
 })
+
+// Infinite Canvas graphs (optional binding to drama / episode)
+export const canvases = sqliteTable("canvases", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  dramaId: integer("drama_id"),
+  episodeId: integer("episode_id"),
+  title: text("title").notNull(),
+  description: text("description"),
+  viewportJson: text("viewport_json"),
+  nodesJson: text("nodes_json"),
+  edgesJson: text("edges_json"),
+  settingsJson: text("settings_json"),
+  thumbnail: text("thumbnail"),
+  version: integer("version").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+})

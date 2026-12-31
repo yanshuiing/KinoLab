@@ -335,6 +335,25 @@ export const sqliteSchemaStatements = [
   )`,
 
   `CREATE INDEX IF NOT EXISTS idx_episode_snapshots_lookup ON episode_snapshots (episode_id, snapshot_type, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS canvases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    drama_id INTEGER,
+    episode_id INTEGER,
+    title TEXT NOT NULL,
+    description TEXT,
+    viewport_json TEXT,
+    nodes_json TEXT,
+    edges_json TEXT,
+    settings_json TEXT,
+    thumbnail TEXT,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_canvases_drama_id ON canvases (drama_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_canvases_episode_id ON canvases (episode_id)`,
+
 ]
 
 /**

@@ -54,7 +54,8 @@
   "layout": {
     "nav": {
       "projects": "项目",
-      "settings": "设置"
+      "settings": "设置",
+      "canvas": "无限画布"
     },
     "banner": {
       "missing": "尚未配置{types}模型,AI 功能无法使用",
@@ -180,7 +181,8 @@
       "charCount": "{n} 角色",
       "sceneCount": "{n} 场景",
       "epCount": "{n} 集",
-      "addEpisode": "添加集"
+      "addEpisode": "添加集",
+      "openCanvas": "无限画布"
     },
     "tabs": {
       "episodes": "剧集列表",

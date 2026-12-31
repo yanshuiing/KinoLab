@@ -1,6 +1,5 @@
 <template>
   <div class="shell">
-    <!-- Unified 56px Top Header -->
     <header class="topbar">
       <div class="topbar-left">
         <button class="brand" @click="navigateTo('/')">
@@ -8,7 +7,10 @@
             <img v-if="showBrandImage" :src="brandLogo" alt="KinoLab" class="brand-logo" @error="showBrandImage = false" />
             <span v-else class="brand-fallback">K</span>
           </div>
-          <span class="brand-name">KinoLab</span>
+          <div class="brand-copy">
+            <span class="brand-name">KinoLab</span>
+            <span class="brand-sub">FILM LAB</span>
+          </div>
         </button>
       </div>
 
@@ -18,21 +20,30 @@
           class="nav-link"
           :class="{ active: route.path === '/' || route.path.startsWith('/drama') }"
         >
-          <LayoutGrid :size="15" :stroke-width="1.9" />
+          <LayoutGrid :size="14" :stroke-width="1.9" />
           <span>{{ t('layout.nav.projects') }}</span>
+        </NuxtLink>
+        <NuxtLink
+          to="/canvas"
+          class="nav-link"
+          :class="{ active: route.path.startsWith('/canvas') }"
+        >
+          <Workflow :size="14" :stroke-width="1.9" />
+          <span>{{ t('layout.nav.canvas') }}</span>
         </NuxtLink>
         <NuxtLink
           to="/settings"
           class="nav-link"
           :class="{ active: route.path === '/settings' }"
         >
-          <Settings :size="15" :stroke-width="1.9" />
+          <Settings :size="14" :stroke-width="1.9" />
           <span>{{ t('layout.nav.settings') }}</span>
           <span v-if="missingConfigLabels.length" class="nav-dot" />
         </NuxtLink>
       </nav>
 
       <div class="topbar-right">
+        <AccentPicker />
         <ThemeToggle />
         <LocaleSwitcher />
         <a
@@ -48,8 +59,7 @@
       </div>
     </header>
 
-    <!-- AI 服务未配置提示条 -->
-    <div v-if="missingConfigLabels.length && route.path !== '/settings'" class="config-banner">
+    <div v-if="missingConfigLabels.length && route.path !== '/settings' && !route.path.startsWith('/canvas')" class="config-banner">
       <TriangleAlert :size="14" :stroke-width="1.9" />
       <span>{{ t('layout.banner.missing', { types: missingConfigLabels.join(t('common.listJoin')) }) }}</span>
       <NuxtLink to="/settings" class="config-banner-link">{{ t('layout.banner.goSettings') }} →</NuxtLink>
@@ -62,9 +72,10 @@
 </template>
 
 <script setup>
-import { LayoutGrid, Settings, TriangleAlert, Github } from 'lucide-vue-next'
+import { LayoutGrid, Workflow, Settings, TriangleAlert, Github } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { aiConfigAPI } from '~/composables/useApi'
+import AccentPicker from '~/components/AccentPicker.vue'
 import brandLogo from '~/assets/brand-logo.png'
 
 const { t, locale } = useI18n()
@@ -85,7 +96,7 @@ async function checkAiConfigs() {
     missingConfigLabels.value = Object.entries(labels)
       .filter(([type]) => !configs.some(c => c.service_type === type && c.is_active))
       .map(([, label]) => label)
-  } catch { /* 配置检查失败不阻塞页面 */ }
+  } catch { /* ignore */ }
 }
 
 onMounted(checkAiConfigs)
@@ -99,88 +110,94 @@ watch(locale, checkAiConfigs)
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background:
-    radial-gradient(980px 360px at 12% -6%, rgba(79, 70, 229, 0.075), transparent 68%),
-    radial-gradient(860px 320px at 88% -4%, rgba(14, 165, 233, 0.06), transparent 64%),
-    var(--bg-base);
-}
-:root[data-theme="dark"] .shell {
-  background:
-    radial-gradient(980px 360px at 15% -8%, rgba(99, 102, 241, 0.13), transparent 68%),
-    radial-gradient(820px 300px at 88% -5%, rgba(56, 189, 248, 0.08), transparent 64%),
-    var(--bg-base);
+  background: var(--bg-base);
 }
 
 .topbar {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  height: 60px;
-  padding: 0 28px;
-  background: var(--bg-0);
+  height: 54px;
+  padding: 0 22px;
+  background: var(--header-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   z-index: 20;
 }
 
-.topbar-left {
-  display: flex;
-  align-items: center;
-}
+.topbar-left { display: flex; align-items: center; }
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 5px 10px 5px 4px;
+  padding: 4px 10px 4px 4px;
   border: none;
   border-radius: var(--radius);
   background: transparent;
   cursor: pointer;
-  transition: background 0.16s var(--ease-out);
+  transition: background 0.14s var(--ease-out);
 }
 .brand:hover { background: var(--bg-hover); }
 .brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-1);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
-.brand-logo { width: 24px; height: 24px; object-fit: contain; display: block; }
-.brand-fallback { font-size: 14px; font-weight: 700; color: var(--accent); }
-.brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; color: var(--text-0); }
+.brand-logo { width: 20px; height: 20px; object-fit: contain; display: block; }
+.brand-fallback { font-size: 13px; font-weight: 800; color: var(--accent); }
+.brand-copy { display: flex; align-items: baseline; gap: 6px; }
+.brand-name { font-size: 14.5px; font-weight: 720; letter-spacing: -0.025em; color: var(--text-0); }
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--accent-text);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+}
 
 .topbar-nav {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--radius);
-  background: var(--overlay-track);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-1);
 }
 
 .nav-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 16px;
-  border-radius: calc(var(--radius) - 2px);
-  font-size: 13px;
-  font-weight: 550;
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 540;
   color: var(--text-2);
   text-decoration: none;
-  transition: all 0.16s var(--ease-out);
+  transition: color 0.14s var(--ease-out), background 0.14s var(--ease-out);
 }
 .nav-link:hover { color: var(--text-0); }
 .nav-link.active {
   background: var(--seg-active-bg);
   color: var(--text-0);
-  font-weight: 650;
+  font-weight: 640;
   box-shadow: var(--shadow-xs);
+  border: 1px solid var(--border-subtle);
 }
 .nav-dot {
   width: 6px;
@@ -193,18 +210,18 @@ watch(locale, checkAiConfigs)
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 6px;
 }
 
 .github-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--button-radius);
   color: var(--text-2);
-  transition: all 0.16s var(--ease-out);
+  transition: all 0.14s var(--ease-out);
 }
 .github-link:hover { color: var(--text-0); background: var(--bg-hover); }
 
@@ -212,9 +229,9 @@ watch(locale, checkAiConfigs)
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 24px;
+  padding: 7px 22px;
   flex-shrink: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--warn-text);
   background: var(--warn-bg);
   border-bottom: 1px solid var(--warn-border);
@@ -235,9 +252,9 @@ watch(locale, checkAiConfigs)
   flex-direction: column;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 720px) {
   .topbar { padding: 0 12px; }
-  .brand-name { display: none; }
-  .nav-link { padding: 0 11px; font-size: 12.5px; }
+  .brand-copy { display: none; }
+  .nav-link { padding: 0 10px; font-size: 12px; }
 }
 </style>

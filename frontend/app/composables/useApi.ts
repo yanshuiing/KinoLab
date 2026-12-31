@@ -224,3 +224,19 @@ export const serverUpdateAPI = {
   check: () => api.post('/server-update/check'),
   apply: () => api.post('/server-update/apply'),
 }
+
+export const canvasAPI = {
+  list: (params?: { drama_id?: number; episode_id?: number }) => {
+    const q = new URLSearchParams()
+    if (params?.drama_id) q.set('drama_id', String(params.drama_id))
+    if (params?.episode_id) q.set('episode_id', String(params.episode_id))
+    return api.get<any[]>(`/canvases${q.size ? `?${q.toString()}` : ''}`)
+  },
+  get: (id: number) => api.get(`/canvases/${id}`),
+  create: (data: any) => api.post('/canvases', data),
+  update: (id: number, data: any) => api.put(`/canvases/${id}`, data),
+  del: (id: number) => api.del(`/canvases/${id}`),
+  fromDrama: (dramaId: number, payload?: { episode_id?: number; title?: string; reuse_existing?: boolean }) =>
+    api.post(`/canvases/from-drama/${dramaId}`, payload || {}),
+  syncDrama: (id: number) => api.post(`/canvases/${id}/sync-drama`),
+}

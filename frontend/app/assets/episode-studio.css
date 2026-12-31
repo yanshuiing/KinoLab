@@ -14,17 +14,11 @@
   width: 100%;
   height: 100vh;
   overflow: hidden;
-  background:
-    radial-gradient(980px 360px at 12% -6%, rgba(79, 70, 229, 0.075), transparent 68%),
-    radial-gradient(860px 320px at 88% -4%, rgba(14, 165, 233, 0.06), transparent 64%),
-    var(--bg-base);
+  background: var(--bg-base);
 }
 
 :root[data-theme="dark"] & .studio {
-  background:
-    radial-gradient(980px 360px at 15% -8%, rgba(99, 102, 241, 0.13), transparent 68%),
-    radial-gradient(820px 300px at 88% -5%, rgba(56, 189, 248, 0.08), transparent 64%),
-    var(--bg-base);
+  background: var(--bg-base);
 }
 
 /* ============================================================
@@ -97,13 +91,13 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #5b52f5 0%, #4338ca 100%);
+  background: var(--accent-gradient);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+  box-shadow: 0 2px 8px var(--accent-glow);
 }
 
 .studio-title {
@@ -252,7 +246,7 @@
 .rail-progress-fill {
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #5b52f5 0%, #3b82f6 100%);
+  background: var(--accent-gradient);
   transition: width 0.28s var(--ease-out);
 }
 
@@ -383,10 +377,10 @@
   border-color: rgba(16, 185, 129, 0.28);
 }
 .pipe-icon.icon-active {
-  background: linear-gradient(135deg, #5b52f5 0%, #4338ca 100%);
+  background: var(--accent-gradient);
   border-color: transparent;
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.32);
+  box-shadow: 0 2px 8px rgba(201, 86, 46, 0.32);
 }
 .step-num-badge {
   line-height: 1;
@@ -539,7 +533,7 @@
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.13) 0%, rgba(124, 58, 237, 0.11) 100%);
+  background: linear-gradient(135deg, rgba(201, 86, 46, 0.13) 0%, rgba(124, 58, 237, 0.11) 100%);
   border: 1px solid var(--accent-border);
   color: var(--accent-text);
   font-family: var(--font-mono);
@@ -671,7 +665,7 @@
   background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 55%, transparent 100%);
 }
 .script-pane-card.is-target::before {
-  background: linear-gradient(90deg, #4f46e5 0%, #8b5cf6 65%, #06b6d4 100%);
+  background: linear-gradient(90deg, var(--accent) 0%, #8b5cf6 65%, #06b6d4 100%);
 }
 
 .script-card-head {
@@ -836,7 +830,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 8px rgba(79, 70, 229, 0.06);
+  box-shadow: 0 0 0 8px rgba(201, 86, 46, 0.06);
 }
 .guide-title {
   font-size: 15.5px;
@@ -862,7 +856,7 @@
   gap: 18px;
   padding: 28px 36px;
   background:
-    radial-gradient(560px 260px at 50% 6%, rgba(79, 70, 229, 0.065), transparent 72%),
+    radial-gradient(560px 260px at 50% 6%, rgba(201, 86, 46, 0.065), transparent 72%),
     var(--bg-0);
 }
 
@@ -877,14 +871,14 @@
   width: 48px;
   height: 48px;
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.14) 0%, rgba(139, 92, 246, 0.14) 100%);
+  background: linear-gradient(135deg, rgba(201, 86, 46, 0.14) 0%, rgba(139, 92, 246, 0.14) 100%);
   border: 1px solid var(--accent-border);
   color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 2px;
-  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.12);
+  box-shadow: 0 4px 14px rgba(201, 86, 46, 0.12);
 }
 .blueprint-hero-title {
   margin: 0;
@@ -2292,7 +2286,7 @@
 }
 .prompt-ref-order.is-character,
 .prompt-ref-order.is-prop {
-  background: rgba(79, 70, 229, 0.88);
+  background: rgba(201, 86, 46, 0.88);
 }
 .prompt-ref-order.is-pending,
 .prompt-ref-order.is-suggest {
@@ -2629,7 +2623,7 @@
 }
 .ref-picker-badge.is-order.is-character,
 .ref-picker-badge.is-order.is-prop {
-  background: rgba(79, 70, 229, 0.92);
+  background: rgba(201, 86, 46, 0.92);
   color: #ffffff;
 }
 .ref-picker-badge.is-pending {
@@ -2931,7 +2925,7 @@
   color: #ffffff;
 }
 .ws-take-badge.is-viewing {
-  background: rgba(79, 70, 229, 0.92);
+  background: rgba(201, 86, 46, 0.92);
   color: #ffffff;
 }
 .ws-take-del-btn {

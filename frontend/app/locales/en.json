@@ -54,7 +54,8 @@
   "layout": {
     "nav": {
       "projects": "Projects",
-      "settings": "Settings"
+      "settings": "Settings",
+      "canvas": "Canvas"
     },
     "banner": {
       "missing": "{types} model not configured yet. AI features are unavailable.",
@@ -180,7 +181,8 @@
       "charCount": "{n} characters",
       "sceneCount": "{n} scenes",
       "epCount": "{n} episodes",
-      "addEpisode": "Add Episode"
+      "addEpisode": "Add Episode",
+      "openCanvas": "Infinite Canvas"
     },
     "tabs": {
       "episodes": "Episodes",
