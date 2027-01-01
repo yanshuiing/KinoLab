@@ -591,6 +591,7 @@ async function handleImageComplete(
       localPath,
       ...(cost ? { costInfo: JSON.stringify(cost) } : {}),
       status: 'completed',
+      stage: 'completed',
       completedAt: now(),
       updatedAt: now(),
     })
@@ -622,6 +623,7 @@ async function handleImageCompleteBase64(
       localPath,
       ...(cost ? { costInfo: JSON.stringify(cost) } : {}),
       status: 'completed',
+      stage: 'completed',
       completedAt: now(),
       updatedAt: now(),
     })
@@ -735,7 +737,7 @@ async function handleVideoComplete(
       const newer = record.storyboardId ? tx.select({ id: schema.sysTask.id }).from(schema.sysTask)
         .where(and(eq(schema.sysTask.storyboardId, record.storyboardId), eq(schema.sysTask.type, 'video'), gt(schema.sysTask.id, record.id))).get() : null
       if (record.storyboardId && !newer) tx.update(schema.storyboards)
-        .set({ videoUrl: localPath, duration: duration || undefined, updatedAt: now() })
+        .set({ videoUrl: localPath, status: 'completed', duration: duration || undefined, updatedAt: now() })
         .where(eq(schema.storyboards.id, record.storyboardId)).run()
       tx.update(schema.sysTask).set({
         localPath,

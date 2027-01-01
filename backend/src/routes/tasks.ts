@@ -152,6 +152,9 @@ app.post('/', async (c) => {
   if (type === 'image') {
     if (!body.prompt) return badRequest(c, '提示词必填')
   }
+  if (type === 'video' && !String(body.prompt || '').trim()) {
+    return badRequest(c, '视频生成需要提示词')
+  }
 
   const videoBody = type === 'video' ? normalizeVideoRequest(body) : null
 

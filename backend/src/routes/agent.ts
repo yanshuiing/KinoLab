@@ -142,6 +142,13 @@ export function describeAgentToolStep(toolName: string | null): string {
 }
 
 // POST /agent/:type/stream — SSE 流式 Agent 对话（防反代 504 超时 + 实时反馈 Tool 进度）
+const NO_TOOL_CALLS_WARNING = '模型未调用任何工具，当前操作可能未读取上下文或未保存结果；请检查文本模型是否支持 OpenAI Function Calling / Tools。'
+
+function buildNoToolCallsMeta(toolCalls: unknown[]): { toolCallsEmpty?: boolean; warning?: string } {
+  if (toolCalls.length > 0) return {}
+  return { toolCallsEmpty: true, warning: NO_TOOL_CALLS_WARNING }
+}
+
 app.post('/:type/stream', async (c) => {
   const agentType = c.req.param('type')
   if (!validAgentTypes.includes(agentType)) {
@@ -302,10 +309,12 @@ app.post('/:type/stream', async (c) => {
         : { inputTokens: stepInputTokens, outputTokens: stepOutputTokens, cachedInputTokens: stepCachedTokens }
       const cost = await computeAgentFiremuxCost(agentType, body.model || undefined, body.config_id || undefined, effectiveUsage)
 
+      const noToolMeta = buildNoToolCallsMeta(collectedCalls)
       const elapsed = ((performance.now() - startTime) / 1000).toFixed(1)
       logTaskSuccess('AgentStream', agentType, {
         elapsedSeconds: elapsed,
         tools: collectedCalls.map(tc => tc.toolName),
+        ...(noToolMeta.toolCallsEmpty ? { warning: 'no-tool-calls' } : {}),
         ...(cost ? { costUsd: cost.cost_usd, costCny: cost.cost_cny, tokens: cost.usage?.total_tokens } : {}),
       })
 
@@ -319,6 +328,7 @@ app.post('/:type/stream', async (c) => {
           elapsedSeconds: elapsed,
           partialSaved: hasMutated,
           savedBatches,
+          ...noToolMeta,
           ...(cost ? { cost } : {}),
         }),
       })
@@ -417,11 +427,13 @@ app.post('/:type/chat', async (c) => {
     })
     logTaskPayload('Agent', `${agentType} tool-results`, normalizedToolResults)
 
+    const noToolMeta = buildNoToolCallsMeta(normalizedToolCalls)
     return success(c, {
       type: 'done',
       text: result.text || '',
       toolCalls: normalizedToolCalls,
       toolResults: normalizedToolResults,
+      ...noToolMeta,
       ...(cost ? { cost } : {}),
     })
   } catch (err: any) {

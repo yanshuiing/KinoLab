@@ -28,7 +28,7 @@ import auth from './routes/auth.js'
 import canvases from './routes/canvases.js'
 import mediaTools from './routes/mediaTools.js'
 import { apiAuthMiddleware, staticAuthMiddleware } from './middleware/auth.js'
-import { requireNumericId } from './utils/response.js'
+import { notFound, requireNumericId } from './utils/response.js'
 import { requestLogger, errorHandler } from './middleware/logger.js'
 import { resumeInterruptedTasks } from './services/generation.js'
 import { warmupFiremuxCatalog } from './services/firemux-pricing.js'
@@ -160,6 +160,8 @@ api.route('/canvases', canvases)
 api.route('/media-tools', mediaTools)
 
 app.route('/api/v1', api)
+// Prevent unknown /api/* requests from falling through to SPA index.html (200 text/html)
+app.all('/api/*', (c) => notFound(c, 'API endpoint not found'))
 
 // Serve static files (storage)
 // 生成的图片/视频按 uuid 命名、内容不变，标记为 immutable 让浏览器长缓存

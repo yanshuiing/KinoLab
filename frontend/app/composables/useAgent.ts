@@ -130,6 +130,7 @@ export function useAgent() {
     let buffer = ''
     let finishedOk = false
     let finalCost: any = null
+    let finalWarning = ''
     let mutated = false
 
     const handleRawEvent = (rawEvent: string) => {
@@ -163,6 +164,7 @@ export function useAgent() {
         finishedOk = true
         if (parsed?.partialSaved) mutated = true
         if (parsed?.cost) finalCost = parsed.cost
+        if (parsed?.warning) finalWarning = String(parsed.warning)
       }
     }
 
@@ -190,7 +192,7 @@ export function useAgent() {
       throw makeStreamError(i18n.global.t('composables.agent.streamInterrupted'), mutated)
     }
 
-    return { ok: true, cost: finalCost, partialSaved: mutated }
+    return { ok: true, cost: finalCost, partialSaved: mutated, warning: finalWarning }
   }
 
   async function run(
@@ -219,20 +221,25 @@ export function useAgent() {
     }
     try {
       let cost: any = null
+      let warning = ''
       try {
         const res = await runStream(type, payload, onProgressRefresh)
         cost = res?.cost || null
+        warning = res?.warning || ''
       } catch (streamErr: any) {
         if (streamErr?.name === 'AbortError') return
         // 若流式端点在极个别代理环境不支持，平滑降级至传统 /chat
         if (/HTTP 404|ReadableStream/i.test(String(streamErr?.message || ''))) {
           const res = await api.post<any>(`/agent/${type}/chat`, payload)
           cost = res?.cost || null
+          warning = res?.warning || ''
         } else {
           throw streamErr
         }
       }
-      if (cost && typeof cost.cost_usd === 'number' && cost.cost_usd > 0) {
+      if (warning) {
+        toast.warning(warning, { duration: 8000 })
+      } else if (cost && typeof cost.cost_usd === 'number' && cost.cost_usd > 0) {
         const tok = cost.usage?.total_tokens
         const tokText = tok ? `${(tok / 1000).toFixed(1)}K tok · ` : ''
         toast.success(`${i18n.global.t('composables.agent.done')} · Firemux ${tokText}${formatCostPair(cost.cost_usd, cost.cost_cny, cost.exchange_rate)}`)
