@@ -191,7 +191,7 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
     lMsgs.push('同时出现「8K 纯净锐利」与「胶片颗粒/柔焦」词，成像取向自相矛盾。')
     lStatus = lStatus === 'fail' ? 'fail' : 'warn'
   }
-  if (/浮尘|发光粒子/.test(combined) && !/光束|急刹|风|脚|挥|掀|门帘|落地|太阳|夕阳|台灯/.test(combined)) {
+  if (/浮尘|发光粒子/.test(combined) && !/光束|急刹|风|脚|挥|掀|门帘|落地|太阳|夕阳|台灯|磕|砸|撞|搁/.test(combined)) {
     lMsgs.push('出现浮尘/粒子但缺少物理触发源，易演变成全屏发光噪点。')
     lStatus = lStatus === 'fail' ? 'fail' : 'warn'
   }
@@ -251,6 +251,11 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
       sMsgs.push('结尾负面控制区再次复述带引号完整台词，可能诱发 AI 视频模型自动打字幕。')
       sStatus = 'fail'
     }
+  }
+  const dialogueWithRef = extractDialogueLines(raw).find(line => /@图片\d+/.test(line))
+  if (dialogueWithRef) {
+    sMsgs.push(`引号台词内混入 @图片N 参考标记（「${dialogueWithRef.slice(0, 24)}」），会导致口播/字幕错乱，请移回画面描写句。`)
+    sStatus = 'fail'
   }
   if (!sMsgs.length) sMsgs.push('信息头、零字幕铁律与负面区规范全部达标。')
 
@@ -331,7 +336,71 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
       if (cStatus === 'pass') cStatus = 'warn'
     }
 
-    if (!cMsgs.length) cMsgs.push('无重复对白、画位轴线一致，已含防复刻约束。')
+    // 6d. Prop carry/grip conflict across sibling shots (e.g. 双手端 vs 右手拎 on the same prop name)
+    const extractPropGripModes = (text: string): Map<string, 'two_hand' | 'one_hand'> => {
+      const modes = new Map<string, 'two_hand' | 'one_hand'>()
+      const hdr = (text || '').split('\n')[0] || ''
+      const pm = hdr.match(/道具[：:]([^；;。\n]+)/)
+      if (!pm) return modes
+      const propNames = [...pm[1]!.matchAll(/@图片\d+([\u4e00-\u9fa5A-Za-z0-9]+)/g)]
+        .map(x => x[1]!.trim())
+        .filter(n => n.length >= 2)
+      const body = (text || '').split('\n').slice(1).join('\n')
+      for (const name of propNames) {
+        const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const twoRe = new RegExp(`(?:双手端|双手捧|双手抱|双臂抱|双臂一沉)[^。；\n]{0,18}${esc}`)
+        const oneRe = new RegExp(`(?:单手拎|单手提|右手拎|左手拎|右手提|左手提)[^。；\n]{0,14}${esc}`)
+        const hasTwo = twoRe.test(body)
+        // Guard against negated instructions like 严禁改单手轻拎
+        const oneMatch = body.match(oneRe)
+        const hasOne = Boolean(oneMatch && !/(严禁|禁止|不得|不改|避免)/.test(body.slice(Math.max(0, (oneMatch.index ?? 0) - 8), oneMatch.index ?? 0)))
+        if (hasTwo && !hasOne) modes.set(name, 'two_hand')
+        else if (hasOne && !hasTwo) modes.set(name, 'one_hand')
+      }
+      return modes
+    }
+    const curGrips = extractPropGripModes(raw)
+    if (curGrips.size) {
+      const gripConflicts: string[] = []
+      for (const peer of peers) {
+        const pnum = Number(peer.storyboard_number ?? peer.storyboardNumber ?? 0)
+        const pGrips = extractPropGripModes(peer.video_prompt ?? peer.videoPrompt ?? '')
+        for (const [propName, mode] of curGrips.entries()) {
+          const pMode = pGrips.get(propName)
+          if (pMode && pMode !== mode) {
+            const label = (m: 'two_hand' | 'one_hand') => m === 'two_hand' ? '双手/双臂重持' : '单手拎提'
+            gripConflicts.push(`${propName}（本镜${label(mode)} vs 分镜 ${pnum || '?'}${label(pMode)}）`)
+          }
+        }
+      }
+      if (gripConflicts.length) {
+        cMsgs.push(`道具握持力度冲突：${[...new Set(gripConflicts)].slice(0, 2).join('、')}，易导致模型跨镜缩放道具尺寸。`)
+        if (cStatus === 'pass') cStatus = 'warn'
+      }
+    }
+
+    // 6e. Roll/stow action without resting location / post-action visibility (check the comma-clause containing the verb, ignoring cross-shot references like 「与分镜8卷收尺寸一致」)
+    for (const seg of segLines) {
+      const clauses = seg.split(/[，,；;。]/)
+      let flagged = false
+      for (let ci = 0; ci < clauses.length; ci++) {
+        const c = clauses[ci] || ''
+        if (!/卷收|卷起|收拢|折入|揣进|塞进/.test(c)) continue
+        if (/与分镜\d+.*(?:卷收|卷起|收拢)|(?:卷收|卷起|收拢)尺寸一致/.test(c)) continue
+        // Include immediate continuation like 「，左臂扶底」
+        const scope = c + (clauses[ci + 1] && /左臂|右手|左手|胸前|怀里|怀中|袖中|口袋|兜里|扶底|不消失|可见/.test(clauses[ci + 1]!) ? `，${clauses[ci + 1]}` : '')
+        const hasRestLoc = /怀中|怀里|袖中|口袋|前袋|兜里|胸前|腰间|抱|扶底|账折|桌面|石台|台面|脚边|包内|背包|握于|手持|右手|左手|留于|搁/.test(scope)
+        if (!hasRestLoc) {
+          cMsgs.push('含「卷收/收起」动作但未写明收纳后尺寸或停放位置（如「卷成约35cm圆筒抱于胸前」），易导致物品凭空消失。')
+          if (cStatus === 'pass') cStatus = 'warn'
+          flagged = true
+          break
+        }
+      }
+      if (flagged) break
+    }
+
+    if (!cMsgs.length) cMsgs.push('无重复对白、画位轴线一致，道具握持连戏且已含防复刻约束。')
     dimensions.push({ key: 'continuity', title: '跨镜连戏', status: cStatus, messages: cMsgs })
   }
   const passCount = dimensions.filter(d => d.status === 'pass').length

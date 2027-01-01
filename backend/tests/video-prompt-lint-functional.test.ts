@@ -74,3 +74,52 @@ test('cross-shot continuity catches screen-side flip unless reverse-angle is exp
   const revCont = revRes.dimensions.find(d => d.key === 'continuity')!
   assert.equal(revCont.status, 'pass')
 })
+
+test('safety flags @图片N leaked inside quoted dialogue', () => {
+  const prompt = '出场人物：@图片2金满堂；场景：@图片1石阶；道具：@图片3封山令。\n严禁字幕。\n0-4秒：金满堂说：「三日不还，@图片3封山令自会展开。」'
+  const res = auditVideoPrompt(prompt, 10)
+  const safety = res.dimensions.find(d => d.key === 'safety')!
+  assert.equal(safety.status, 'fail')
+  assert.match(safety.messages.join(' '), /引号台词内混入 @图片N/)
+})
+
+test('cross-shot continuity detects prop grip conflict and unanchored roll/stow', () => {
+  const sb1 = {
+    id: 1,
+    storyboard_number: 1,
+    scene_id: 2,
+    video_prompt: '出场人物：@图片2陈不饿；场景：@图片1石阶；道具：@图片3破铁锅。\n严禁字幕。\n不复刻参考图原构图。\n0-4秒：35mm中景（下沿切在膝上），@图片2陈不饿双手端稳@图片3破铁锅。',
+  }
+  const sb2 = {
+    id: 2,
+    storyboard_number: 2,
+    scene_id: 2,
+    video_prompt: '出场人物：@图片2陈不饿；场景：@图片1石阶；道具：@图片3破铁锅。\n严禁字幕。\n不复刻参考图原构图。\n0-4秒：50mm近景（下沿切在胸口），@图片2陈不饿右手拎稳@图片3破铁锅，随从卷收封山令。',
+  }
+  const res = auditVideoPrompt(sb2.video_prompt, 10, '', {
+    currentShotId: 2,
+    currentShotNumber: 2,
+    currentSceneId: 2,
+    siblingShots: [sb1, sb2],
+  })
+  const cont = res.dimensions.find(d => d.key === 'continuity')!
+  assert.equal(cont.status, 'warn')
+  const msg = cont.messages.join(' ')
+  assert.match(msg, /道具握持力度冲突.*破铁锅/)
+  assert.match(msg, /卷收\/收起/)
+
+  // Negated single-hand prohibition must not trigger false conflict
+  const sbSafe = {
+    id: 3,
+    storyboard_number: 3,
+    scene_id: 2,
+    video_prompt: '出场人物：@图片2陈不饿；场景：@图片1石阶；道具：@图片3破铁锅。\n严禁字幕。\n不复刻参考图原构图，严禁单手拎@图片3破铁锅。\n0-4秒：35mm中景（下沿切在膝上），@图片2陈不饿双手端稳@图片3破铁锅。',
+  }
+  const safeRes = auditVideoPrompt(sbSafe.video_prompt, 10, '', {
+    currentShotId: 3,
+    currentShotNumber: 3,
+    currentSceneId: 2,
+    siblingShots: [sb1, sbSafe],
+  })
+  assert.equal(safeRes.dimensions.find(d => d.key === 'continuity')!.status, 'pass')
+})

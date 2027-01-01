@@ -13,4 +13,7 @@ test('video-prompt-lint supports curly quotes and cross-shot duplicate/flip chec
   assert.match(src, /跨镜重复对白/)
   assert.match(src, /画位跳反/)
   assert.match(src, /不复刻.*原图/)
+  assert.match(src, /引号台词内混入 @图片N/)
+  assert.match(src, /道具握持力度冲突/)
+  assert.match(src, /卷收\/收起/)
 })
