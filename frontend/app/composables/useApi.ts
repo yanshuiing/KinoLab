@@ -97,6 +97,13 @@ export const sceneAPI = {
   update: (id: number, data: any) => api.put(`/scenes/${id}`, data),
   del: (id: number) => api.del(`/scenes/${id}`),
   generatePrompt: (id: number, episodeId: number, force = false, textModel?: string, textConfigId?: number) => api.post(`/scenes/${id}/generate-prompt`, { episode_id: episodeId, force, text_model: textModel || undefined, text_config_id: textConfigId || undefined }),
+  createReverseAngle: (id: number, episodeId: number, opts?: { autoGenerate?: boolean; model?: string; configId?: number }) =>
+    api.post<{ scene: any; reused: boolean; image_generation_id?: number }>(`/scenes/${id}/create-reverse-angle`, {
+      episode_id: episodeId,
+      auto_generate: opts?.autoGenerate ?? false,
+      model: opts?.model || undefined,
+      config_id: opts?.configId ?? undefined,
+    }),
   generateImage: (id: number, episodeId: number, model?: string, configId?: number, textModel?: string, textConfigId?: number) => api.post(`/scenes/${id}/generate-image`, { episode_id: episodeId, model: model || undefined, config_id: configId || undefined, text_model: textModel || undefined, text_config_id: textConfigId || undefined }),
 }
 

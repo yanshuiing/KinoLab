@@ -70,6 +70,7 @@ export async function startVideoPromptBatch(
       dramaId,
       modelOverride: opts.model || undefined,
       textConfigId: opts.configId || undefined,
+      promptKind: 'video',
     })
 
     let cursor = 0

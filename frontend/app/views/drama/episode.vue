@@ -293,7 +293,17 @@
                 </div>
                 <div class="asset-foot">
                   <span :class="['dot', (s.image_url || s.imageUrl) && 'ok', isPendingSceneImage(s.id) && 'pending']" />
-                  <button class="btn btn-sm ml-auto" :title="t('episode.asset.uploadSceneImage')" :disabled="isUploadingAsset('scene', s.id)" @click.stop="uploadAssetImage('scene', s.id)">
+                  <button
+                    v-if="!String(s.location || '').endsWith('（反打）')"
+                    class="btn btn-sm ml-auto"
+                    :title="locale.startsWith('zh') ? '基于当前场景创建 180° 严格反向空镜（防正反打背景穿帮）' : 'Create 180° reverse-angle scene'"
+                    :disabled="creatingReverseSceneIds.includes(s.id)"
+                    @click.stop="createReverseScene(s)"
+                  >
+                    <Loader2 v-if="creatingReverseSceneIds.includes(s.id)" :size="11" class="animate-spin" />
+                    {{ locale.startsWith('zh') ? '180°反打' : '180° Rev' }}
+                  </button>
+                  <button :class="['btn btn-sm', String(s.location || '').endsWith('（反打）') && 'ml-auto']" :title="t('episode.asset.uploadSceneImage')" :disabled="isUploadingAsset('scene', s.id)" @click.stop="uploadAssetImage('scene', s.id)">
                     <Loader2 v-if="isUploadingAsset('scene', s.id)" :size="11" class="animate-spin" />
                     <svg v-else width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                     {{ t('episode.asset.upload') }}
@@ -3474,6 +3484,23 @@ function batchCharImages() {
     toastError(e)
   })
 }
+const creatingReverseSceneIds = ref([])
+async function createReverseScene(scene) {
+  if (!scene?.id || creatingReverseSceneIds.value.includes(scene.id)) return
+  creatingReverseSceneIds.value.push(scene.id)
+  try {
+    const res = await sceneAPI.createReverseAngle(scene.id, epId.value, { autoGenerate: false })
+    toast.success(res.reused
+      ? (locale.value.startsWith('zh') ? `已存在反打空镜「${res.scene.location}」` : 'Reverse-angle scene already exists')
+      : (locale.value.startsWith('zh') ? `已创建「${res.scene.location}」，点击生成即可出图` : 'Created reverse-angle scene'))
+    await refresh()
+  } catch (e) {
+    toastError(e)
+  } finally {
+    creatingReverseSceneIds.value = creatingReverseSceneIds.value.filter(id => id !== scene.id)
+  }
+}
+
 async function genSceneImg(id) {
   try {
     if (!isPendingSceneImage(id)) pendingSceneImageIds.value.push(id)

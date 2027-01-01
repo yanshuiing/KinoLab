@@ -19,7 +19,7 @@ import { imagePromptTools } from './tools/image-prompt-tools.js'
 import { loadAgentSkills } from './skills.js'
 import { loadAgentPromptFile, loadBasePromptFile } from './prompts.js'
 import { buildLanguageDirective } from './language.js'
-import { getContentLanguageFromRC } from './context.js'
+import { getContentLanguageFromRC, getPromptKindFromRC } from './context.js'
 import { getVoiceReferenceInstructions } from './voice-reference-instructions.js'
 import {
   buildTextModelFetch,
@@ -278,7 +278,7 @@ function buildInstructions(type: string) {
     const lang = getContentLanguageFromRC(requestContext)
     const promptFile = await loadAgentPromptFile(type, lang)
     const baseInstructions = promptFile?.instructions || defaults.instructions
-    const skillInstructions = await loadAgentSkills(type, lang)
+    const skillInstructions = await loadAgentSkills(type, lang, getPromptKindFromRC(requestContext))
     const languageDirective = buildLanguageDirective(lang)
     const voiceInstructions = getVoiceReferenceInstructions(type, lang)
     return [baseInstructions, skillInstructions, voiceInstructions, languageDirective]

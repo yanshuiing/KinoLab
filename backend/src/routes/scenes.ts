@@ -88,9 +88,19 @@ app.post('/:id/generate-image', async (c) => {
     '画面中没有任何人物，空场景，只有场景本身',
   ].filter(Boolean).join(', ')
   try {
-    logTaskStart('SceneImage', 'generate', { sceneId: id, episodeId: ep.id, dramaId: scene.dramaId, location: scene.location })
+    // 若为「（反打）」场景，自动查出同剧目原场景主图作为参考图以保持材质/光色/年代连续
+    let refImages: string[] | undefined
+    if (String(scene.location || '').endsWith('（反打）')) {
+      const baseLoc = scene.location.replace(/（反打）$/, '').trim()
+      const candidates = await db.select().from(schema.scenes)
+        .where(and(eq(schema.scenes.dramaId, scene.dramaId), eq(schema.scenes.location, baseLoc)))
+      const match = candidates.find(r => !r.deletedAt && (r.time || '') === (scene.time || '') && r.imageUrl)
+        || candidates.find(r => !r.deletedAt && r.imageUrl)
+      if (match?.imageUrl) refImages = [match.imageUrl]
+    }
+    logTaskStart('SceneImage', 'generate', { sceneId: id, episodeId: ep.id, dramaId: scene.dramaId, location: scene.location, hasReverseRef: !!refImages?.length })
     await db.update(schema.scenes).set({ status: 'processing', updatedAt: now() }).where(eq(schema.scenes.id, id))
-    const genId = await generateImage({ sceneId: id, dramaId: scene.dramaId, prompt, model: body.model, configId: body.config_id ?? ep.imageConfigId ?? undefined })
+    const genId = await generateImage({ sceneId: id, dramaId: scene.dramaId, prompt, model: body.model, referenceImages: refImages, configId: body.config_id ?? ep.imageConfigId ?? undefined })
     logTaskSuccess('SceneImage', 'generate', { sceneId: id, generationId: genId })
     return success(c, { image_generation_id: genId })
   } catch (err: any) {
@@ -119,6 +129,76 @@ app.post('/:id/generate-prompt', async (c) => {
   }
   logTaskSuccess('FinalPrompt', 'scene-generate', { sceneId: id })
   return success(c, { final_prompt: finalPrompt })
+})
+
+// POST /scenes/:id/create-reverse-angle — 基于原场景创建 180° 严格反向空镜场景
+app.post('/:id/create-reverse-angle', async (c) => {
+  const id = Number(c.req.param('id'))
+  const body = await c.req.json().catch(() => ({}))
+  const [src] = await db.select().from(schema.scenes).where(eq(schema.scenes.id, id))
+  if (!src) return badRequest(c, '场景不存在')
+
+  const baseLoc = src.location.replace(/（反打）$/, '').trim()
+  const revLoc = `${baseLoc}（反打）`
+  const episodeId = body?.episode_id ? Number(body.episode_id) : src.episodeId
+
+  // Prevent duplicates for same drama + reverse location + time
+  const existingRows = await db.select().from(schema.scenes)
+    .where(and(eq(schema.scenes.dramaId, src.dramaId), eq(schema.scenes.location, revLoc)))
+  const existingActive = existingRows.find(r => !r.deletedAt && (r.time || '') === (src.time || ''))
+  if (existingActive) {
+    if (episodeId) {
+      const link = await db.select().from(schema.episodeScenes)
+        .where(and(eq(schema.episodeScenes.episodeId, episodeId), eq(schema.episodeScenes.sceneId, existingActive.id)))
+      if (!link.length) {
+        await db.insert(schema.episodeScenes).values({ episodeId, sceneId: existingActive.id, createdAt: now() })
+      }
+    }
+    return success(c, { scene: existingActive, reused: true })
+  }
+
+  const ts = now()
+  const revPrompt = [
+    `以「${baseLoc}」为同一真实空间、同一时刻（${src.time || '同时段'}）的严格 180 度反向空镜视角（摄影机原地掉头拍摄，绝非水平镜像，绝不复刻原图构图）。`,
+    `大结构左右严格互换：原图左侧的墙面/门窗/通道移至画面右侧，原图右侧移至画面左侧，延续完全一致的地面、墙面材质与年代质感。`,
+    `严禁复现原图中已经退到摄影机背后的核心陈设与标志性主桌/柜台构图；镜头正前方延伸出同一空间的反向端全新合理布设（如入口门帘/走廊/墙面文件柜/安全出口或窗户）。`,
+    `光线与色温完全延续原场景（${src.lighting || '自然延续原主光'}），但主光方向随摄影机掉头做真实物理反转，阴影方向同步反转。`,
+    '画面中没有任何人物，无人影，空场景，固定平视广角，无文字水印，无黑边。',
+  ].join('')
+
+  const res = await db.insert(schema.scenes).values({
+    dramaId: src.dramaId,
+    episodeId: episodeId || null,
+    location: revLoc,
+    time: src.time || '',
+    prompt: revPrompt,
+    lighting: src.lighting || '',
+    finalPrompt: revPrompt,
+    createdAt: ts,
+    updatedAt: ts,
+  })
+  const revId = getInsertId(res)
+  if (episodeId) {
+    await db.insert(schema.episodeScenes).values({ episodeId, sceneId: revId, createdAt: ts })
+  }
+  const [createdScene] = await db.select().from(schema.scenes).where(eq(schema.scenes.id, revId))
+
+  let imageGenerationId: number | undefined
+  if (body?.auto_generate && episodeId) {
+    const stylePrompt = await getDramaStylePrompt(src.dramaId)
+    const fullPrompt = [stylePrompt || '', revPrompt].filter(Boolean).join('，')
+    imageGenerationId = await generateImage({
+      sceneId: revId,
+      dramaId: src.dramaId,
+      prompt: fullPrompt,
+      model: body.model,
+      size: '1920x1080',
+      referenceImages: src.imageUrl ? [src.imageUrl] : undefined,
+      configId: body.config_id ?? undefined,
+    })
+  }
+  logTaskSuccess('SceneAPI', 'create-reverse-angle', { sourceSceneId: id, reverseSceneId: revId, autoGenerate: !!body?.auto_generate })
+  return created(c, { scene: createdScene, reused: false, image_generation_id: imageGenerationId })
 })
 
 // DELETE /scenes/:id — 软删除（保留历史生成记录）

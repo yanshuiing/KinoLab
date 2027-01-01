@@ -113,14 +113,24 @@ async function readLocalizedSkill(relPath: string, lang: string): Promise<string
  *  AGENT_SKILL_MAP 的目录按前缀匹配：目录自身及其子目录下所有 SKILL.md 都会注入，
  *  因此设置页新建的子技能（如 storyboard-breaker/xxx）无需改代码即可生效。
  *  lang 非 zh 时逐技能优先 SKILL.<lang>.md，缺失回退基础版（中文） */
-export async function loadAgentSkills(agentType: string, lang?: string | null): Promise<string> {
+const PROMPT_GENERATOR_SKILL_SCOPES: Record<string, string[]> = {
+  character: ['prompt-generator/character-prompt', 'prompt-generator/character-asset-cards'],
+  scene: ['prompt-generator/scene-prompt', 'prompt-generator/scene-reverse-angle'],
+  prop: ['prompt-generator/prop-prompt'],
+  video: ['prompt-generator/video-prompt', 'prompt-generator/video-prompt-audit'],
+}
+
+export async function loadAgentSkills(agentType: string, lang?: string | null, promptKind?: string | null): Promise<string> {
   const workspace = skillWorkspaces[agentType]
   const prefixes = AGENT_SKILL_MAP[agentType] || []
   if (!workspace || !prefixes.length) return ''
 
   const allPaths = scanSkillPaths().map(p => p.replace(/^skills\//, ''))
+  const scopedPrefixes = (agentType === 'prompt_generator' && promptKind && PROMPT_GENERATOR_SKILL_SCOPES[promptKind])
+    ? PROMPT_GENERATOR_SKILL_SCOPES[promptKind]
+    : prefixes
   const relPaths = allPaths.filter(p =>
-    prefixes.some(prefix => p === prefix || p.startsWith(prefix + '/')))
+    scopedPrefixes.some(prefix => p === prefix || p.startsWith(prefix + '/')))
 
   const useLocalized = Boolean(lang && lang !== 'zh')
   const contents: string[] = []
