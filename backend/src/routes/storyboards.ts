@@ -249,8 +249,10 @@ app.put('/:id', async (c) => {
 })
 
 function runFfmpegFrame(args: string[], timeoutMs = 20_000): Promise<number> {
+  if (!ffmpegPath) return Promise.reject(new Error('未检测到可用 ffmpeg'))
+  const bin: string = ffmpegPath
   return new Promise((resolve, reject) => {
-    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+    const child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
     const timer = setTimeout(() => {
       try { child.kill('SIGKILL') } catch { /* ignore */ }
       reject(new Error('提取尾帧超时'))

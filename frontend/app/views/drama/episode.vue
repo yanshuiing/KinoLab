@@ -2849,7 +2849,8 @@ const shotVidCount = computed(() => sbs.value.filter(s => s.video_url || s.video
 const visualCharTotal = computed(() => visualChars.value.length)
 const pendingCharacterImageCount = computed(() => Math.max(visualCharTotal.value - charImgCount.value, 0))
 const pendingSceneImageCount = computed(() => Math.max(scenes.value.length - sceneImgCount.value, 0))
-const pendingAssetImageCount = computed(() => pendingCharacterImageCount.value + pendingSceneImageCount.value)
+const pendingPropImageCount = computed(() => Math.max(propItems.value.length - propImgCount.value, 0))
+const pendingAssetImageCount = computed(() => pendingCharacterImageCount.value + pendingSceneImageCount.value + pendingPropImageCount.value)
 const assetTotalCount = computed(() => visualCharTotal.value + scenes.value.length + propItems.value.length)
 const assetReadyCount = computed(() => charImgCount.value + sceneImgCount.value + propImgCount.value)
 
