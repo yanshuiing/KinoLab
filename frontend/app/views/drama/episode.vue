@@ -608,11 +608,22 @@
                       ~{{ batchDockEstimate.label }}
                     </span>
                   </div>
+                  <div v-if="videoPipelineState.running" class="shot-pipeline-running">
+                    <Loader2 :size="12" class="animate-spin" />
+                    <span class="shot-pipeline-status">{{ videoPipelineState.statusText }}</span>
+                    <button type="button" class="btn btn-sm shot-pipeline-stop-btn" @click="stopVideoPipeline">
+                      {{ locale.startsWith('zh') ? '停止' : 'Stop' }}
+                    </button>
+                  </div>
+                  <label v-else class="shot-pipeline-toggle" :title="locale.startsWith('zh') ? '开启后按镜号逐个串行生成，仅对高置信度同场顺接镜头自动提取上一镜尾帧；遇 429 冷却自动等待重试' : 'Generate sequentially and auto-chain high-confidence matching shots'">
+                    <input v-model="pipelineSerial" type="checkbox" />
+                    <span>{{ locale.startsWith('zh') ? '流水线串行 · 自动承接尾帧' : 'Serial pipeline · Auto chain' }}</span>
+                  </label>
                   <div class="shot-batch-actions">
                     <button
                       type="button"
                       class="btn btn-primary shot-batch-main-btn"
-                      :disabled="!batchDockTargets.length"
+                      :disabled="videoPipelineState.running || !batchDockTargets.length"
                       @click="batchVideos"
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
@@ -755,12 +766,17 @@
                           type="button"
                           class="btn btn-sm"
                           :disabled="extractingPrevFrameIds.includes(selectedSb?.id)"
-                          :title="locale.startsWith('zh') ? `抽取上一镜（分镜 ${prevSbWithVideo.storyboard_number || prevSbWithVideo.storyboardNumber}）尾帧作为本镜首帧参考` : 'Use previous shot last frame as first frame'"
+                          :title="prevFrameChainDecision ? `${prevFrameChainDecision.reason}（点击可手动抽取分镜 ${prevSbWithVideo.storyboard_number || prevSbWithVideo.storyboardNumber} 尾帧）` : 'Use previous shot last frame'"
                           @click="usePrevLastFrame(selectedSb)"
                         >
                           <Loader2 v-if="extractingPrevFrameIds.includes(selectedSb?.id)" :size="11" class="animate-spin" />
                           <Link2 v-else :size="11" />
                           {{ locale.startsWith('zh') ? '承接上一镜尾帧' : 'Match Prev Frame' }}
+                          <span
+                            v-if="prevFrameChainDecision && locale.startsWith('zh')"
+                            class="frame-chain-pill"
+                            :class="'is-' + prevFrameChainDecision.level"
+                          >{{ prevFrameChainDecision.level === 'recommended' ? '建议' : prevFrameChainDecision.level === 'optional' ? '可选' : '不建议' }}</span>
                         </button>
                         <button
                           v-if="unboundMentionedAssets.length"
@@ -1464,6 +1480,7 @@ import ShotTakesPanel from '~/components/episode/ShotTakesPanel.vue'
 import VideoPromptAuditBar from '~/components/episode/VideoPromptAuditBar.vue'
 import BlockingPadModal from '~/components/episode/BlockingPadModal.vue'
 import { applyLightingPresetToVideoPrompt, ensureNoSubtitleLine, insertBlockingIntoVideoPrompt } from '~/utils/video-prompt-lint'
+import { evaluatePrevFrameChain } from '~/utils/frame-chain'
 
 definePageMeta({ layout: 'studio' })
 
@@ -2629,10 +2646,167 @@ function batchVideos() {
 async function retryFailedVideos() {
   await Promise.allSettled(sbs.value.filter(sb => canRecoverVideo(sb.id)).map(recoverVideo))
 }
+const PIPELINE_SERIAL_KEY = 'kinolab:pipeline-serial'
+const pipelineSerial = ref((() => {
+  try {
+    const v = localStorage.getItem(PIPELINE_SERIAL_KEY)
+    return v === null ? true : v === '1'
+  } catch { return true }
+})())
+watch(pipelineSerial, v => {
+  try { localStorage.setItem(PIPELINE_SERIAL_KEY, v ? '1' : '0') } catch { /* 静默 */ }
+})
+const videoPipelineState = ref({ running: false, stopRequested: false, done: 0, total: 0, statusText: '' })
+
+function stopVideoPipeline() {
+  if (!videoPipelineState.value.running) return
+  videoPipelineState.value.stopRequested = true
+  videoPipelineState.value.statusText = locale.value.startsWith('zh') ? '正在当前镜头后停止…' : 'Stopping after current shot…'
+}
+
+async function runSerialVideoPipeline(rawTargets) {
+  const orderedTargets = [...rawTargets].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+  videoPipelineState.value = { running: true, stopRequested: false, done: 0, total: orderedTargets.length, statusText: `0/${orderedTargets.length} 准备中…` }
+  const cooldownWaits = [90, 120, 180, 240]
+  let completedCount = 0
+  let failedShot = null
+
+  try {
+    for (let i = 0; i < orderedTargets.length; i++) {
+      if (videoPipelineState.value.stopRequested) break
+      await refresh()
+      const curId = orderedTargets[i].id
+      const allOrdered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+      const idx = allOrdered.findIndex(item => item.id === curId)
+      const sb = idx >= 0 ? allOrdered[idx] : orderedTargets[i]
+      const shotNum = sb.storyboard_number ?? sb.storyboardNumber ?? (i + 1)
+      const prev = idx > 0 ? allOrdered[idx - 1] : null
+
+      const selectedVideoOpt = videoModelOptions.value.find(o => o.key === videoModel.value || o.value === videoModel.value)
+      const provider = String(selectedVideoOpt?.provider || '')
+      const isAliyunProvider = /aliyun/i.test(provider)
+
+      // Only auto-extract previous shot last frame for high-confidence continuous shots (and when not already manually set)
+      const hasManualFirstFrame = !!(sb.first_frame_image || sb.firstFrameImage)
+      const prevHasVid = !!(prev?.video_url || prev?.videoUrl)
+      if (!hasManualFirstFrame && prevHasVid) {
+        const decision = evaluatePrevFrameChain(prev, sb, { provider })
+        if (decision.shouldAutoChain) {
+          videoPipelineState.value.statusText = `${completedCount}/${orderedTargets.length} 镜${shotNum} 承接尾帧…`
+          try {
+            const chainRes = await storyboardAPI.usePrevLastFrame(sb.id)
+            sb.first_frame_image = chainRes.first_frame_image
+            sb.firstFrameImage = chainRes.first_frame_image
+          } catch (e) {
+            console.warn('auto chain skipped', shotNum, e)
+          }
+        }
+      }
+
+      let shotOk = false
+      for (let attempt = 0; attempt <= cooldownWaits.length; attempt++) {
+        if (videoPipelineState.value.stopRequested) break
+        const referenceImages = getShotReferenceImages(sb)
+        const firstFrameRaw = sb.first_frame_image || sb.firstFrameImage || ''
+        const latest = latestVideoTask(sb.id)
+        const params = {
+          storyboard_id: sb.id,
+          drama_id: dramaId,
+          prompt: resolveVideoPromptRefs(sb),
+          duration: Number(sb.duration || 10),
+          aspect_ratio: dramaAspectRatio.value,
+          generate_audio: true,
+          model: bareModelName(videoModel.value) || undefined,
+          config_id: ownerConfigId(videoModelOptions.value, videoModel.value),
+          reference_image_urls: referenceImages,
+          ...((firstFrameRaw && !isAliyunProvider) ? { first_frame_url: firstFrameRaw } : {}),
+          force_new: latest?.status === 'failed' || attempt > 0,
+        }
+        if (!params.prompt && !referenceImages.length) {
+          failedShot = { shotNum, reason: t('episode.vid.needRefOrPrompt') }
+          break
+        }
+        videoPipelineState.value.statusText = `${completedCount}/${orderedTargets.length} 生成镜${shotNum}…`
+        delete failedVideoMessages.value[sb.id]
+        if (!isPendingVideo(sb.id)) pendingVideoIds.value.push(sb.id)
+
+        try {
+          const generation = await taskAPI.generate({ type: 'video', ...params })
+          const genId = generation?.id
+          let done = false
+          let errMsg = ''
+          for (let p = 0; p < 120; p++) {
+            await sleep(4000)
+            if (genId) {
+              const res = await taskAPI.get(genId)
+              if (res?.status === 'completed') { done = true; break }
+              if (res?.status === 'failed') { errMsg = res?.error_msg || res?.errorMsg || t('episode.vid.genFailed'); break }
+            } else {
+              await refresh()
+              const fresh = sbs.value.find(item => item.id === sb.id)
+              if (fresh?.video_url || fresh?.videoUrl) { done = true; break }
+            }
+          }
+          pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== sb.id)
+          await refresh()
+          if (done) {
+            completedCount++
+            videoPipelineState.value.done = completedCount
+            shotOk = true
+            break
+          }
+          const isCooling = /429|cooling|冷却|间隔/i.test(errMsg)
+          if (isCooling && attempt < cooldownWaits.length && !videoPipelineState.value.stopRequested) {
+            const waitSec = cooldownWaits[attempt]
+            videoPipelineState.value.statusText = `镜${shotNum} 冷却中，${waitSec}s后重试…`
+            await sleep(waitSec * 1000)
+            continue
+          }
+          failedVideoMessages.value = { ...failedVideoMessages.value, [sb.id]: errMsg || t('episode.vid.genFailed') }
+          failedShot = { shotNum, reason: errMsg || t('episode.vid.genFailed') }
+          break
+        } catch (e) {
+          pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== sb.id)
+          const errMsg = e?.message || t('episode.vid.genFailed')
+          const isCooling = /429|cooling|冷却|间隔/i.test(errMsg)
+          if (isCooling && attempt < cooldownWaits.length && !videoPipelineState.value.stopRequested) {
+            const waitSec = cooldownWaits[attempt]
+            videoPipelineState.value.statusText = `镜${shotNum} 冷却中，${waitSec}s后重试…`
+            await sleep(waitSec * 1000)
+            continue
+          }
+          failedVideoMessages.value = { ...failedVideoMessages.value, [sb.id]: errMsg }
+          failedShot = { shotNum, reason: errMsg }
+          break
+        }
+      }
+      if (!shotOk && !videoPipelineState.value.stopRequested) break
+    }
+  } finally {
+    const stopped = videoPipelineState.value.stopRequested
+    const total = videoPipelineState.value.total
+    videoPipelineState.value = { running: false, stopRequested: false, done: completedCount, total, statusText: '' }
+    await refresh()
+    if (stopped) {
+      toast.info(locale.value.startsWith('zh') ? `流水线已停止（已完成 ${completedCount}/${total}）` : `Pipeline stopped (${completedCount}/${total})`)
+    } else if (failedShot) {
+      toast.warning(locale.value.startsWith('zh') ? `流水线停在分镜 ${failedShot.shotNum}（已完成 ${completedCount}/${total}）：${failedShot.reason}` : `Stopped at shot ${failedShot.shotNum}: ${failedShot.reason}`, { duration: 8000 })
+    } else {
+      toast.success(locale.value.startsWith('zh') ? `流水线完成 ${completedCount}/${total}` : `Pipeline complete ${completedCount}/${total}`)
+    }
+  }
+}
+
 function confirmBatchVideos() {
   const targets = [...batchVideoConfirm.value.targets]
   batchVideoConfirm.value = { open: false, targets: [] }
   if (!targets.length) return
+  selectedVideoSbIds.value = []
+  if (videoSelectMode.value) videoSelectMode.value = false
+  if (pipelineSerial.value) {
+    void runSerialVideoPipeline(targets)
+    return
+  }
   const ids = targets.map(s => s.id)
   targets.forEach(sb => genVid(sb, { silent: true }))
   toast.success(t('episode.vid.batchStarted', { n: ids.length }))
@@ -2645,8 +2819,6 @@ function confirmBatchVideos() {
     // 轮询 320s 仍未全部完成：清掉本批所有 pending（#136）
     pendingVideoIds.value = pendingVideoIds.value.filter(item => !ids.includes(item))
   })
-  selectedVideoSbIds.value = []
-  if (videoSelectMode.value) videoSelectMode.value = false
 }
 
 // 配置变化后校验持久化的模型是否仍存在（配置被删/模型被移除时回退默认，避免把失效模型传给后端）
@@ -3775,6 +3947,13 @@ const prevSbWithVideo = computed(() => {
   const prev = ordered[idx - 1]
   const url = prev?.video_url || prev?.videoUrl || ''
   return url ? prev : null
+})
+const prevFrameChainDecision = computed(() => {
+  const cur = selectedSb.value
+  const prev = prevSbWithVideo.value
+  if (!cur || !prev) return null
+  const opt = videoModelOptions.value.find(o => o.key === videoModel.value || o.value === videoModel.value)
+  return evaluatePrevFrameChain(prev, cur, { provider: opt?.provider || '' })
 })
 async function usePrevLastFrame(sb) {
   if (!sb?.id || extractingPrevFrameIds.value.includes(sb.id)) return
