@@ -3,9 +3,17 @@
     <header class="topbar">
       <div class="topbar-left">
         <button class="brand" @click="navigateTo('/')">
-          <div class="brand-mark">
-            <img v-if="showBrandImage" :src="brandLogo" alt="KinoLab" class="brand-logo" @error="showBrandImage = false" />
-            <span v-else class="brand-fallback">K</span>
+          <div class="brand-mark" aria-hidden="true">
+            <svg class="brand-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="kl-mark-chev" x1="28" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#faf6ee" />
+                  <stop offset="100%" stop-color="#cbb07e" />
+                </linearGradient>
+              </defs>
+              <rect x="17" y="14" width="7.2" height="36" rx="2.6" fill="#f4f4f5" />
+              <path d="M27.6 32L43.8 15.6C44.7 14.7 46.2 15.3 46.2 16.6V22.8L37 32L46.2 41.2V47.4C46.2 48.7 44.7 49.3 43.8 48.4L27.6 32Z" fill="url(#kl-mark-chev)" />
+            </svg>
           </div>
           <div class="brand-copy">
             <span class="brand-name">KinoLab</span>
@@ -76,11 +84,9 @@ import { LayoutGrid, Workflow, Settings, TriangleAlert, Github } from 'lucide-vu
 import { useI18n } from 'vue-i18n'
 import { aiConfigAPI } from '~/composables/useApi'
 import AccentPicker from '~/components/AccentPicker.vue'
-import brandLogo from '~/assets/brand-logo.png'
 
 const { t, locale } = useI18n()
 const route = useRoute()
-const showBrandImage = ref(true)
 
 const SERVICE_TYPE_LABELS = computed(() => ({
   text: t('common.serviceType.text'),
@@ -146,15 +152,15 @@ watch(locale, checkAiConfigs)
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--bg-1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(145deg, #232327 0%, #0b0b0e 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
-.brand-logo { width: 20px; height: 20px; object-fit: contain; display: block; }
-.brand-fallback { font-size: 13px; font-weight: 800; color: var(--accent); }
+.brand-svg { width: 22px; height: 22px; display: block; }
 .brand-copy { display: flex; align-items: baseline; gap: 6px; }
 .brand-name { font-size: 14.5px; font-weight: 720; letter-spacing: -0.025em; color: var(--text-0); }
 .brand-sub {

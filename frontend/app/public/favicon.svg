@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="kl-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222226"/>
+      <stop offset="100%" stop-color="#0b0b0e"/>
+    </linearGradient>
+    <linearGradient id="kl-chev" x1="28" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#faf6ee"/>
+      <stop offset="100%" stop-color="#cbb07e"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#kl-bg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+  <!-- Architectural cinema-frame K monogram -->
+  <rect x="18" y="16" width="6.5" height="32" rx="2.4" fill="#f4f4f5"/>
+  <path d="M27.8 32L42.8 16.9C43.6 16.1 45 16.7 45 17.8V23.2L36.2 32L45 40.8V46.2C45 47.3 43.6 47.9 42.8 47.1L27.8 32Z" fill="url(#kl-chev)"/>
+</svg>
