@@ -5106,3 +5106,16 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   flex-wrap: wrap;
   gap: 5px;
 }
+
+/* 资产卡片生成中状态：与右上角任务抽屉实时同步 */
+.character-portrait-empty.is-generating,
+.asset-cover-empty.is-generating {
+  color: var(--accent, #e5a93c);
+  background: color-mix(in srgb, var(--accent, #e5a93c) 8%, var(--surface-2, #1c1d22));
+  border: 1px dashed color-mix(in srgb, var(--accent, #e5a93c) 38%, transparent);
+  animation: kinolab-asset-pulse 1.8s ease-in-out infinite;
+}
+@keyframes kinolab-asset-pulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}

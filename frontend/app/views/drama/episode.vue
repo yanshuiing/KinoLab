@@ -217,11 +217,12 @@
                         @error="thumbFallback($event, assetImageSrc(c))"
                         @click.stop="openImageViewer(assetImageSrc(c), t('episode.asset.charImageTitle', { name: c.name }))"
                       />
-                      <div v-else class="character-portrait-empty">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                      <div v-else :class="['character-portrait-empty', isPendingCharImage(c.id) && 'is-generating']">
+                        <Loader2 v-if="isPendingCharImage(c.id)" :size="20" class="animate-spin" />
+                        <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                       </div>
-                      <span class="asset-cover-badge" :class="(c.image_url || c.imageUrl) ? 'is-ready' : (isPendingCharImage(c.id) ? 'is-pending' : '')">
-                        {{ (c.image_url || c.imageUrl) ? t('episode.asset.portraitReady') : (isPendingCharImage(c.id) ? t('episode.asset.portraitPending') : t('episode.asset.portraitTodo')) }}
+                      <span class="asset-cover-badge" :class="isPendingCharImage(c.id) ? 'is-pending' : ((c.image_url || c.imageUrl) ? 'is-ready' : '')">
+                        {{ isPendingCharImage(c.id) ? t('episode.asset.portraitPending') : ((c.image_url || c.imageUrl) ? t('episode.asset.portraitReady') : t('episode.asset.portraitTodo')) }}
                       </span>
                     </div>
 
@@ -239,7 +240,7 @@
                       </div>
                       <button class="btn btn-sm character-gen-btn" :disabled="isPendingCharImage(c.id)" @click.stop="genCharImg(c.id)">
                         <Loader2 v-if="isPendingCharImage(c.id)" :size="11" class="animate-spin" />
-                        {{ (c.image_url || c.imageUrl) ? t('episode.asset.regen') : (isPendingCharImage(c.id) ? t('episode.asset.generating') : t('episode.asset.generate')) }}
+                        {{ isPendingCharImage(c.id) ? t('episode.asset.generating') : ((c.image_url || c.imageUrl) ? t('episode.asset.regen') : t('episode.asset.generate')) }}
                       </button>
                       <button class="btn btn-sm" :title="t('episode.asset.uploadCharImage')" :disabled="isUploadingAsset('character', c.id)" @click.stop="uploadAssetImage('character', c.id)">
                         <Loader2 v-if="isUploadingAsset('character', c.id)" :size="11" class="animate-spin" />
@@ -315,10 +316,11 @@
                     @error="thumbFallback($event, assetImageSrc(s))"
                     @click.stop="openImageViewer(assetImageSrc(s), t('episode.asset.sceneImageTitle', { name: s.location }))"
                   />
-                  <div v-else class="asset-cover-empty">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <div v-else :class="['asset-cover-empty', isPendingSceneImage(s.id) && 'is-generating']">
+                    <Loader2 v-if="isPendingSceneImage(s.id)" :size="20" class="animate-spin" />
+                    <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                   </div>
-                  <span class="asset-cover-badge" :class="(s.image_url || s.imageUrl) ? 'is-ready' : (isPendingSceneImage(s.id) ? 'is-pending' : '')">{{ (s.image_url || s.imageUrl) ? t('episode.asset.ready') : (isPendingSceneImage(s.id) ? t('episode.asset.generating') : t('episode.asset.todo')) }}</span>
+                  <span class="asset-cover-badge" :class="isPendingSceneImage(s.id) ? 'is-pending' : ((s.image_url || s.imageUrl) ? 'is-ready' : '')">{{ isPendingSceneImage(s.id) ? t('episode.asset.generating') : ((s.image_url || s.imageUrl) ? t('episode.asset.ready') : t('episode.asset.todo')) }}</span>
                 </div>
                 <div class="asset-body">
                   <div class="asset-name" :title="s.location">{{ s.location }}</div>
@@ -348,7 +350,7 @@
                   </button>
                   <button class="btn btn-sm" :disabled="isPendingSceneImage(s.id)" @click.stop="genSceneImg(s.id)">
                     <Loader2 v-if="isPendingSceneImage(s.id)" :size="11" class="animate-spin" />
-                    {{ (s.image_url || s.imageUrl) ? t('episode.asset.regen') : (isPendingSceneImage(s.id) ? t('episode.asset.generating') : t('episode.asset.generate')) }}
+                    {{ isPendingSceneImage(s.id) ? t('episode.asset.generating') : ((s.image_url || s.imageUrl) ? t('episode.asset.regen') : t('episode.asset.generate')) }}
                   </button>
                 </div>
               </div>
@@ -382,10 +384,11 @@
                     @error="thumbFallback($event, assetImageSrc(p))"
                     @click.stop="openImageViewer(assetImageSrc(p), t('episode.asset.propImageTitle', { name: p.name }))"
                   />
-                  <div v-else class="asset-cover-empty">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                  <div v-else :class="['asset-cover-empty', isPendingPropImage(p.id) && 'is-generating']">
+                    <Loader2 v-if="isPendingPropImage(p.id)" :size="20" class="animate-spin" />
+                    <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
                   </div>
-                  <span class="asset-cover-badge" :class="(p.image_url || p.imageUrl) ? 'is-ready' : (isPendingPropImage(p.id) ? 'is-pending' : '')">{{ (p.image_url || p.imageUrl) ? t('episode.asset.ready') : (isPendingPropImage(p.id) ? t('episode.asset.generating') : t('episode.asset.todo')) }}</span>
+                  <span class="asset-cover-badge" :class="isPendingPropImage(p.id) ? 'is-pending' : ((p.image_url || p.imageUrl) ? 'is-ready' : '')">{{ isPendingPropImage(p.id) ? t('episode.asset.generating') : ((p.image_url || p.imageUrl) ? t('episode.asset.ready') : t('episode.asset.todo')) }}</span>
                 </div>
                 <div class="asset-body">
                   <div class="prop-name-row">
@@ -407,7 +410,7 @@
                   </button>
                   <button class="btn btn-sm" :disabled="isPendingPropImage(p.id)" @click.stop="genPropImg(p.id)">
                     <Loader2 v-if="isPendingPropImage(p.id)" :size="11" class="animate-spin" />
-                    {{ (p.image_url || p.imageUrl) ? t('episode.asset.regen') : (isPendingPropImage(p.id) ? t('episode.asset.generating') : t('episode.asset.generate')) }}
+                    {{ isPendingPropImage(p.id) ? t('episode.asset.generating') : ((p.image_url || p.imageUrl) ? t('episode.asset.regen') : t('episode.asset.generate')) }}
                   </button>
                 </div>
               </div>
@@ -1328,7 +1331,7 @@
         :asset-prompt-draft="assetPromptDraft"
         :asset-final-prompt="assetFinalPrompt"
         :active-styling-id="activeStylingId"
-        :pending-styling-ids="pendingStylingImageIds"
+        :pending-styling-ids="mergedPendingStylingIds"
         :creating-styling="creatingStyling"
         :is-generating-prompt="isCurrentDetailGeneratingPrompt"
         :is-image-pending="isCurrentDetailImagePending"
@@ -1778,6 +1781,7 @@ const pendingVideoIds = ref([])
 const failedVideoMessages = ref({})
 // 任务列表面板：顶栏按钮触发的右侧抽屉,按集聚合 sys_task + video_merges
 const genTasks = ref([])
+let activeImageTaskCountSnapshot = 0
 const genMerges = ref([])
 const taskDrawer = ref(false)
 let genTasksTimer = null
@@ -1834,11 +1838,24 @@ const assetPromptDraft = ref('')
 const assetPromptDirty = ref(false)
 const savingAssetDetail = ref(false)
 
+// 从后端 sys_task 同步活跃的生图任务，避免页面刷新或跨端派发时左侧卡片仍显示「待生成/可点击」
+const activeImageTasks = computed(() =>
+  genTasks.value.filter(t => t.type === 'image' && (t.status === 'processing' || t.status === 'pending'))
+)
+const mergedPendingStylingIds = computed(() => {
+  const s = new Set(pendingStylingImageIds.value.map(Number))
+  for (const t of activeImageTasks.value) {
+    if (t.styling_id) s.add(Number(t.styling_id))
+  }
+  return [...s]
+})
 function isPendingCharImage(id) {
-  return pendingCharImageIds.value.includes(id)
+  return pendingCharImageIds.value.includes(id) ||
+    activeImageTasks.value.some(t => Number(t.character_id) === Number(id) && !t.styling_id)
 }
 function isPendingStylingImage(stylingId) {
-  return pendingStylingImageIds.value.includes(stylingId)
+  return pendingStylingImageIds.value.includes(stylingId) ||
+    activeImageTasks.value.some(t => Number(t.styling_id) === Number(stylingId))
 }
 
 function getActiveDetailStylingCard() {
@@ -2311,7 +2328,8 @@ onBeforeUnmount(() => {
 })
 
 function isPendingSceneImage(id) {
-  return pendingSceneImageIds.value.includes(id)
+  return pendingSceneImageIds.value.includes(id) ||
+    activeImageTasks.value.some(t => Number(t.scene_id) === Number(id))
 }
 
 function isPendingVideo(id) {
@@ -2969,6 +2987,14 @@ async function loadGenTasks() {
     }
     pendingVideoIds.value = [...pending]
     failedVideoMessages.value = failed
+
+    // 活跃生图任务数量下降时自动拉取最新资产图，保证最后一张完成时卡片立即切换为就绪态
+    const nextActiveImg = genTasks.value.filter(t => t.type === 'image' && (t.status === 'processing' || t.status === 'pending'))
+    const prevActiveImgCount = activeImageTaskCountSnapshot
+    activeImageTaskCountSnapshot = nextActiveImg.length
+    if (prevActiveImgCount > 0 && nextActiveImg.length < prevActiveImgCount) {
+      refresh()
+    }
   } catch { /* 静默失败,不打断其他刷新 */ }
 }
 
@@ -3669,8 +3695,9 @@ function watchAsyncResult(check, attempts = 24, delay = 2500, onTimeout) {
 }
 
 async function genCharImg(id) {
+  if (isPendingCharImage(id)) return
   try {
-    if (!isPendingCharImage(id)) pendingCharImageIds.value.push(id)
+    pendingCharImageIds.value.push(id)
     const char = chars.value.find(c => c.id === id)
     if (char && !(char.final_prompt || char.finalPrompt)) {
       toast.info(t('episode.asset.generatingPrompt'))
@@ -3799,8 +3826,9 @@ async function createReverseScene(scene) {
 }
 
 async function genSceneImg(id) {
+  if (isPendingSceneImage(id)) return
   try {
-    if (!isPendingSceneImage(id)) pendingSceneImageIds.value.push(id)
+    pendingSceneImageIds.value.push(id)
     const scene = scenes.value.find(s => s.id === id)
     if (scene && !(scene.final_prompt || scene.finalPrompt)) {
       toast.info(t('episode.asset.generatingPrompt'))
@@ -3825,11 +3853,13 @@ async function genSceneImg(id) {
   }
 }
 function isPendingPropImage(id) {
-  return pendingPropImageIds.value.includes(id)
+  return pendingPropImageIds.value.includes(id) ||
+    activeImageTasks.value.some(t => Number(t.prop_id) === Number(id))
 }
 async function genPropImg(id) {
+  if (isPendingPropImage(id)) return
   try {
-    if (!isPendingPropImage(id)) pendingPropImageIds.value.push(id)
+    pendingPropImageIds.value.push(id)
     const prop = propItems.value.find(p => p.id === id)
     if (prop && !(prop.final_prompt || prop.finalPrompt)) {
       toast.info(t('episode.asset.generatingPrompt'))

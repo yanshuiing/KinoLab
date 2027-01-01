@@ -402,13 +402,14 @@ const currentImageTitle = computed(() => {
 })
 
 const generateImageButtonLabel = computed(() => {
+  if (props.isImagePending) return t('episode.asset.generating')
   const hasImg = !!currentPreviewSrc.value
   if (props.assetDetail.type === 'character') {
-    return hasImg ? t('episode.asset.regenPortrait') : (props.isImagePending ? t('episode.asset.generating') : t('episode.asset.genPortrait'))
+    return hasImg ? t('episode.asset.regenPortrait') : t('episode.asset.genPortrait')
   }
   if (props.assetDetail.type === 'scene') {
-    return hasImg ? t('episode.asset.regenScene') : (props.isImagePending ? t('episode.asset.generating') : t('episode.asset.genScene'))
+    return hasImg ? t('episode.asset.regenScene') : t('episode.asset.genScene')
   }
-  return hasImg ? t('episode.asset.regenProp') : (props.isImagePending ? t('episode.asset.generating') : t('episode.asset.genProp'))
+  return hasImg ? t('episode.asset.regenProp') : t('episode.asset.genProp')
 })
 </script>
