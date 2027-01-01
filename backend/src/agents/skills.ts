@@ -117,7 +117,7 @@ const PROMPT_GENERATOR_SKILL_SCOPES: Record<string, string[]> = {
   character: ['prompt-generator/character-prompt', 'prompt-generator/character-asset-cards'],
   scene: ['prompt-generator/scene-prompt', 'prompt-generator/scene-reverse-angle'],
   prop: ['prompt-generator/prop-prompt'],
-  video: ['prompt-generator/video-prompt', 'prompt-generator/video-prompt-audit', 'prompt-generator/acting-system'],
+  video: ['prompt-generator/video-prompt', 'prompt-generator/video-prompt-audit', 'prompt-generator/acting-system', 'prompt-generator/action-vfx'],
 }
 
 export async function loadAgentSkills(agentType: string, lang?: string | null, promptKind?: string | null): Promise<string> {

@@ -154,3 +154,15 @@ test('Hellgrid checks flag dead-eye close-ups and context leakage tokens', () =>
   assert.equal(rg.dimensions.find(d => d.key === 'performance')!.status, 'pass')
   assert.equal(rg.dimensions.find(d => d.key === 'safety')!.status, 'pass')
 })
+
+test('VFX overload warns when >=3 major VFX mechanics stack, and single VFX shot passes cleanly', () => {
+  const crowded = '出场人物：@图片2侠客；场景：@图片1竹林。\n严禁字幕。\n0-5秒：子弹时间环绕，叠加甩镜 Whip Pan 和冲击帧 Impact Frame 与 FPV 穿越机俯冲。'
+  const rc = auditVideoPrompt(crowded, 5)
+  const phc = rc.dimensions.find(d => d.key === 'physics')!
+  assert.equal(phc.status, 'warn')
+  assert.match(phc.messages.join(' '), /单镜堆叠过多强特效/)
+
+  const clean = '出场人物：@图片2侠客；场景：@图片1竹林。\n严禁字幕。\n0-4秒：双剑相撞瞬间闪现 2 帧黑白冲击帧 Impact Frame，随后碎屑炸开。'
+  const rk = auditVideoPrompt(clean, 4)
+  assert.equal(rk.dimensions.find(d => d.key === 'physics')!.status, 'pass')
+})

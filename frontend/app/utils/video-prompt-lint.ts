@@ -232,12 +232,26 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
       const tm = seg.match(/^(\d+(?:\.\d+)?)\s*[-–~—]\s*(\d+(?:\.\d+)?)\s*秒/)
       if (!tm) continue
       const segDur = Number(tm[2]) - Number(tm[1])
-      if (segDur >= 2.0 && SNAP_ACTION_RE.test(seg) && !/慢动作|升格|常速|实时|瞬间|0\.\d\s*秒|1\s*秒内|干脆/.test(seg)) {
+      if (segDur >= 2.0 && SNAP_ACTION_RE.test(seg) && !/慢动作|升格|常速|实时|瞬间|0\.\d\s*秒|1\s*秒内|干脆|子弹时间|Bullet\s*Time|冲击帧|Impact\s*Frame|顿帧|Hitstop|Speed\s*Ramp|变速/i.test(seg)) {
         const hit = (seg.match(SNAP_ACTION_RE) || ['瞬发动作'])[0]
         pMsgs.push(`瞬发动作「${hit}」独占 ${segDur.toFixed(1)}s 且未标注常速，易被 AI 拉成慢动作；建议压到 0.5–1.0s 并写「常速实时，严禁慢动作」。`)
         if (pStatus === 'pass') pStatus = 'warn'
         break
       }
+    }
+    // VFX overload guard: stacking >=3 major time/camera VFX mechanics in one shot causes muddled generation
+    const vfxHits = [
+      /子弹时间|Bullet\s*Time/i.test(raw) ? '子弹时间' : '',
+      /冲击帧|Impact\s*Frame/i.test(raw) ? '冲击帧' : '',
+      /变速|Speed\s*Ramp/i.test(raw) ? '变速' : '',
+      /甩镜|Whip\s*Pan/i.test(raw) ? '甩镜' : '',
+      /急推|撞镜|Crash\s*Zoom/i.test(raw) ? '急推撞镜' : '',
+      /Snorricam|绑身机位/i.test(raw) ? 'Snorricam' : '',
+      /FPV|穿越机/i.test(raw) ? 'FPV' : '',
+    ].filter(Boolean)
+    if (vfxHits.length >= 3) {
+      pMsgs.push(`单镜堆叠过多强特效/特种运镜（${vfxHits.join(' + ')}），极易导致画面糊乱失真；建议保留 1 个主导特效。`)
+      if (pStatus === 'pass') pStatus = 'warn'
     }
     if (!pMsgs.length) pMsgs.push(`参考引用齐全，语速 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s）合理，无慢动作注水隐患。`)
   }
