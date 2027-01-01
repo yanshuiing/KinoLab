@@ -9,7 +9,7 @@
       >
         <ShieldCheck v-if="overallStatus === 'pass'" :size="12" />
         <TriangleAlert v-else :size="12" />
-        <span>五维自检 {{ result.passCount }}/{{ result.totalCount }}</span>
+        <span>{{ result.totalCount >= 6 ? '六维自检' : '五维自检' }} {{ result.passCount }}/{{ result.totalCount }}</span>
         <span class="vpa-rate mono">{{ result.speechRate }}字/秒</span>
         <ChevronDown :size="12" :class="['vpa-chev', { 'is-open': expanded }]" />
       </button>
@@ -61,12 +61,18 @@ import {
   LIGHTING_PRESETS,
   auditVideoPrompt,
   type LightingPreset,
+  type StoryboardContinuityPeer,
 } from '~/utils/video-prompt-lint'
 
 const props = defineProps<{
   videoPrompt: string
   atmosphere: string
   duration: number
+  currentShotId?: number | string | null
+  currentShotNumber?: number | null
+  currentSceneId?: number | null
+  currentLocation?: string | null
+  siblingShots?: StoryboardContinuityPeer[]
 }>()
 
 defineEmits<{
@@ -77,7 +83,13 @@ defineEmits<{
 const expanded = ref(false)
 
 const result = computed(() =>
-  auditVideoPrompt(props.videoPrompt, props.duration, props.atmosphere)
+  auditVideoPrompt(props.videoPrompt, props.duration, props.atmosphere, {
+    currentShotId: props.currentShotId,
+    currentShotNumber: props.currentShotNumber,
+    currentSceneId: props.currentSceneId,
+    currentLocation: props.currentLocation,
+    siblingShots: props.siblingShots,
+  })
 )
 
 const overallStatus = computed<'pass' | 'warn' | 'fail'>(() => {

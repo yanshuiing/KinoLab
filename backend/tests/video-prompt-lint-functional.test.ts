@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  auditVideoPrompt,
+  countQuotedDialogueChars,
+  extractCharacterScreenSides,
+  extractDialogueLines,
+} from '../../frontend/app/utils/video-prompt-lint.ts'
+
+test('extractDialogueLines and countQuotedDialogueChars support both 「」 and “” quotes', () => {
+  const s = '陈不饿开口：“你倒吃上了。”苏铁嘴回道：「这卦……不吉利。」音效：“咔哒”。'
+  const lines = extractDialogueLines(s)
+  assert.deepEqual(lines, ['你倒吃上了。', '这卦……不吉利。'])
+  assert.equal(countQuotedDialogueChars(s), 10)
+})
+
+test('cross-shot continuity detects duplicate dialogue between Shot 1 and Shot 2', () => {
+  const sb1 = {
+    id: 1,
+    storyboard_number: 1,
+    scene_id: 2,
+    location: '铁砧峰山门石阶',
+    video_prompt: '出场人物：@图片2陈不饿；场景：@图片1铁砧峰山门石阶。\n严禁字幕。\n画左@图片2陈不饿。苏铁嘴说：“这卦……不吉利。”',
+  }
+  const sb2 = {
+    id: 2,
+    storyboard_number: 2,
+    scene_id: 2,
+    location: '铁砧峰山门石阶',
+    video_prompt: '出场人物：@图片2陈不饿；场景：@图片1铁砧峰山门石阶。\n严禁字幕。\n不复刻参考图原构图。画左@图片2陈不饿。苏铁嘴低声道：“这卦……不吉利。”',
+  }
+  const res = auditVideoPrompt(sb2.video_prompt, 10, '', {
+    currentShotId: 2,
+    currentShotNumber: 2,
+    currentSceneId: 2,
+    currentLocation: '铁砧峰山门石阶',
+    siblingShots: [sb1, sb2],
+  })
+  const cont = res.dimensions.find(d => d.key === 'continuity')
+  assert.ok(cont, 'expected continuity dimension')
+  assert.equal(cont.status, 'fail')
+  assert.match(cont.messages.join(' '), /这卦……不吉利/)
+})
+
+test('cross-shot continuity catches screen-side flip unless reverse-angle is explicit', () => {
+  const sb1 = {
+    id: 1,
+    storyboard_number: 1,
+    scene_id: 2,
+    video_prompt: '画左@图片2陈不饿看画右，画右@图片3金满堂看画左。',
+  }
+  const sides = extractCharacterScreenSides(sb1.video_prompt)
+  assert.equal(sides.get('陈不饿'), '画左')
+  assert.equal(sides.get('金满堂'), '画右')
+
+  const badPrompt = '出场人物：@图片2陈不饿；场景：@图片1石阶。\n严禁字幕。\n不复刻参考图构图。画右@图片2陈不饿看画左。'
+  const badRes = auditVideoPrompt(badPrompt, 10, '', {
+    currentShotId: 2,
+    currentShotNumber: 2,
+    currentSceneId: 2,
+    siblingShots: [sb1],
+  })
+  const badCont = badRes.dimensions.find(d => d.key === 'continuity')!
+  assert.equal(badCont.status, 'warn')
+  assert.match(badCont.messages.join(' '), /画位跳反.*陈不饿/)
+
+  const revPrompt = '出场人物：@图片2陈不饿；场景：@图片1石阶（反打）。\n严禁字幕。\n180度反打，大结构左右互换，不复刻参考图构图。画右@图片2陈不饿看画左。'
+  const revRes = auditVideoPrompt(revPrompt, 10, '', {
+    currentShotId: 2,
+    currentShotNumber: 2,
+    currentSceneId: 2,
+    siblingShots: [sb1],
+  })
+  const revCont = revRes.dimensions.find(d => d.key === 'continuity')!
+  assert.equal(revCont.status, 'pass')
+})

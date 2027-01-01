@@ -704,6 +704,11 @@
                     :video-prompt="selectedSb.video_prompt || selectedSb.videoPrompt || ''"
                     :atmosphere="selectedSb.atmosphere || ''"
                     :duration="Number(selectedSb.duration || 10)"
+                    :current-shot-id="selectedSb.id"
+                    :current-shot-number="selectedSb.storyboard_number ?? selectedSb.storyboardNumber"
+                    :current-scene-id="selectedSb.scene_id ?? selectedSb.sceneId"
+                    :current-location="selectedSb.location || ''"
+                    :sibling-shots="sbs"
                     @fix-no-subtitle="onFixNoSubtitle(selectedSb)"
                     @apply-lighting="id => onApplyLightingPreset(selectedSb, id)"
                   />

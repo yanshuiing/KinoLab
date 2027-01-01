@@ -1,7 +1,7 @@
 export type AuditStatus = 'pass' | 'warn' | 'fail'
 
 export interface AuditDimension {
-  key: 'grammar' | 'lighting' | 'physics' | 'performance' | 'safety'
+  key: 'grammar' | 'lighting' | 'physics' | 'performance' | 'safety' | 'continuity'
   title: string
   status: AuditStatus
   messages: string[]
@@ -54,16 +54,89 @@ const NO_SUBTITLE_LINE = '严禁字幕、纯人声口播、画面底部空白。
 
 const EMOTION_LABEL_RE = /(很生气|非常生气|很愤怒|很惊讶|一脸震惊|非常震惊|很伤心|很难过|很温柔|很开心|很高兴|很紧张|很害怕|百感交集|心中暗想|内心深处|若有所思|莫名的寒意|气氛微妙|空气凝固)/g
 
+export interface StoryboardContinuityPeer {
+  id?: number | string
+  storyboard_number?: number
+  storyboardNumber?: number
+  scene_id?: number | null
+  sceneId?: number | null
+  location?: string | null
+  video_prompt?: string | null
+  videoPrompt?: string | null
+}
+
+export interface ContinuityAuditOptions {
+  currentShotId?: number | string | null
+  currentShotNumber?: number | null
+  currentSceneId?: number | null
+  currentLocation?: string | null
+  siblingShots?: StoryboardContinuityPeer[]
+}
+
+export function extractDialogueLines(text: string): string[] {
+  const out: string[] = []
+  const re = /「([^」]+)」|“([^”]+)”/g
+  for (const m of (text || '').matchAll(re)) {
+    const raw = (m[1] ?? m[2] ?? '').trim()
+    // Ignore short sound-effect onomatopoeia inside quotes like 「啪」「咔哒」
+    const normalized = raw.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+    if (normalized.length >= 2 && !/^(啪|咔哒|咚|噗|啊|嗯|哦)+$/.test(normalized)) {
+      out.push(raw)
+    }
+  }
+  return out
+}
+
 export function countQuotedDialogueChars(text: string): number {
-  const matches = [...(text || '').matchAll(/「([^」]+)」/g)]
-  return matches
-    .map(m => m[1] || '')
+  return extractDialogueLines(text)
     .join('')
     .replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
     .length
 }
 
-export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmosphere = ''): VideoPromptAuditResult {
+const CHAR_NAME_STOP_RE = /(看|望|盯|站|蹲|坐|居|在|持|端|提|握|抬|低|伸|退|转|背|面|朝|向|缩|凑|落|微笑|笑|冷|静|微|缓|低声|压低|一动|顺|接|双|右|左|正|背光|侧身|眼|手|头|脚|身|眉|神|声|语|动|咬|啃|捧|拖|踩|立|穿|边|斜|递|验|垂|合|近景|中景|远景|特写).*$/
+
+function cleanCharacterName(raw: string): string {
+  return raw.replace(CHAR_NAME_STOP_RE, '').trim()
+}
+
+function extractHeaderCharacterNames(text: string): string[] {
+  const firstLine = (text || '').split('\n')[0] || ''
+  const m = firstLine.match(/出场人物[：:]([^；;。\n]+)/)
+  if (!m) return []
+  return [...m[1]!.matchAll(/@图片\d+([\u4e00-\u9fa5A-Za-z0-9]+)/g)]
+    .map(x => x[1]!.trim())
+    .filter(n => n.length >= 2)
+    .sort((a, b) => b.length - a.length)
+}
+
+/** Extract screen-left / screen-right bindings like 「画左@图片2陈不饿」 or 「陈不饿居画左」 */
+export function extractCharacterScreenSides(text: string): Map<string, '画左' | '画右'> {
+  const map = new Map<string, '画左' | '画右'>()
+  const raw = (text || '')
+  const known = extractHeaderCharacterNames(raw)
+  const resolveName = (candidate: string): string => {
+    if (known.length) {
+      const hit = known.find(k => candidate.startsWith(k))
+      return hit || ''
+    }
+    const cleaned = cleanCharacterName(candidate)
+    return cleaned.length >= 2 ? cleaned : ''
+  }
+  for (const m of raw.matchAll(/(?<![看望盯朝向])(画左|画右)[^。；\n]{0,8}@图片\d+([\u4e00-\u9fa5]{2,8})/g)) {
+    const side = m[1] as '画左' | '画右'
+    const name = resolveName(m[2]!)
+    if (name && !map.has(name)) map.set(name, side)
+  }
+  for (const m of raw.matchAll(/@图片\d+([\u4e00-\u9fa5]{2,8})[^。；\n]{0,10}(?:居|在|站|位于)(画左|画右)/g)) {
+    const name = resolveName(m[1]!)
+    const side = m[2] as '画左' | '画右'
+    if (name && !map.has(name)) map.set(name, side)
+  }
+  return map
+}
+
+export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmosphere = '', continuityOpts?: ContinuityAuditOptions): VideoPromptAuditResult {
   const raw = (videoPrompt || '').replace(/\r\n/g, '\n').trim()
   const lines = raw.split('\n').map(l => l.trim()).filter(Boolean)
   const combined = `${raw}\n${atmosphere || ''}`
@@ -188,6 +261,79 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
     { key: 'performance', title: '表演去标签', status: actStatus, messages: actMsgs },
     { key: 'safety', title: 'AI 防雷', status: sStatus, messages: sMsgs },
   ]
+
+  // Optional Dimension 6: Cross-shot continuity (duplicate dialogue + 180° screen-side flips + anti-copy)
+  if (continuityOpts?.siblingShots && continuityOpts.siblingShots.length > 0) {
+    const cMsgs: string[] = []
+    let cStatus: AuditStatus = 'pass'
+    const curId = continuityOpts.currentShotId != null ? String(continuityOpts.currentShotId) : null
+    const curNum = Number(continuityOpts.currentShotNumber || 0)
+    const curScene = continuityOpts.currentSceneId ?? null
+    const curLoc = (continuityOpts.currentLocation || '').trim()
+    const peers = continuityOpts.siblingShots.filter(sh => {
+      const pid = sh.id != null ? String(sh.id) : null
+      if (curId && pid === curId) return false
+      const pnum = Number(sh.storyboard_number ?? sh.storyboardNumber ?? 0)
+      if (!curId && curNum && pnum === curNum) return false
+      return true
+    })
+
+    // 6a. Duplicate dialogue across shots (norm >= 3 chars to avoid intentional 1-word replies like 「签」)
+    const curLines = extractDialogueLines(raw)
+    const norm = (t: string) => t.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+    const curNorms = curLines.map(l => ({ raw: l, key: norm(l) })).filter(x => x.key.length >= 3)
+    const dupHits: string[] = []
+    for (const peer of peers) {
+      const pnum = Number(peer.storyboard_number ?? peer.storyboardNumber ?? 0)
+      const pText = (peer.video_prompt ?? peer.videoPrompt ?? '')
+      const pSet = new Set(extractDialogueLines(pText).map(norm).filter(k => k.length >= 3))
+      for (const item of curNorms) {
+        if (pSet.has(item.key)) {
+          dupHits.push(`「${item.raw}」（与分镜 ${pnum || '?'} 重复）`)
+        }
+      }
+    }
+    if (dupHits.length) {
+      cMsgs.push(`跨镜重复对白：${[...new Set(dupHits)].slice(0, 3).join('、')}，请删去重复句并改为反应/动作衔接。`)
+      cStatus = 'fail'
+    }
+
+    // 6b. Screen-left/right flip vs immediately previous shot in the same scene (when not explicitly flagged as reverse-angle/turn)
+    if (curNum > 1) {
+      const prev = peers.find(sh => Number(sh.storyboard_number ?? sh.storyboardNumber ?? 0) === curNum - 1)
+      if (prev) {
+        const prevScene = prev.scene_id ?? prev.sceneId ?? null
+        const prevLoc = (prev.location || '').trim()
+        const sameScene = (curScene != null && prevScene != null && Number(curScene) === Number(prevScene))
+          || (curLoc && prevLoc && curLoc === prevLoc)
+        const explicitlyReversed = /反打|掉头|180度|左右.*互换|越轴/.test(raw)
+        if (sameScene && !explicitlyReversed) {
+          const prevSides = extractCharacterScreenSides(prev.video_prompt ?? prev.videoPrompt ?? '')
+          const curSides = extractCharacterScreenSides(raw)
+          const flips: string[] = []
+          for (const [name, curSide] of curSides.entries()) {
+            const prevSide = prevSides.get(name)
+            if (prevSide && prevSide !== curSide) {
+              flips.push(`${name}（分镜 ${curNum - 1} ${prevSide} → 本镜 ${curSide}）`)
+            }
+          }
+          if (flips.length) {
+            cMsgs.push(`画位跳反：${flips.join('、')}，请锁定同侧 180° 轴线或明确注明反打互换。`)
+            if (cStatus === 'pass') cStatus = 'warn'
+          }
+        }
+      }
+    }
+
+    // 6c. Anti-copy clause reminder
+    if (!/不复刻.*(?:原图|参考图)|不自动复刻|不自动拉远/.test(raw)) {
+      cMsgs.push('建议补上「不复刻参考图原构图、不自动拉远」，降低僵在参考图或尾帧的概率。')
+      if (cStatus === 'pass') cStatus = 'warn'
+    }
+
+    if (!cMsgs.length) cMsgs.push('无重复对白、画位轴线一致，已含防复刻约束。')
+    dimensions.push({ key: 'continuity', title: '跨镜连戏', status: cStatus, messages: cMsgs })
+  }
   const passCount = dimensions.filter(d => d.status === 'pass').length
   const warnCount = dimensions.filter(d => d.status === 'warn').length
   const failCount = dimensions.filter(d => d.status === 'fail').length
