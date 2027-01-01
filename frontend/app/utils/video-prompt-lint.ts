@@ -218,12 +218,36 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
     } else if (speechRate > 5.2) {
       pMsgs.push(`语速偏紧：约 ${speechRate} 字/秒（正常建议 4–5 字/秒），急促争执外易抢拍。`)
       if (pStatus === 'pass') pStatus = 'warn'
-    } else if (dialogueChars === 0 && duration >= 7 && !/打斗|追逐|搏斗|逃跑|厮杀|爆破|高燃|决斗|交手/.test(raw)) {
-      pMsgs.push(`无台词镜头长达 ${duration}s，节奏偏慢易水；建议压至 2–5s 或并入相邻对白镜。`)
+    } else if (dialogueChars === 0 && duration >= 9 && !/打斗|追逐|搏斗|逃跑|厮杀|爆破|高燃|决斗|交手|叩门|入堂|风雪/.test(raw)) {
+      pMsgs.push(`无台词镜头长达 ${duration}s，节奏偏慢易水；建议压至 5–8s 或并入相邻对白镜。`)
       if (pStatus === 'pass') pStatus = 'warn'
     } else if (dialogueChars > 0 && speechRate < 2.0 && duration >= 10) {
       pMsgs.push(`语速偏慢：约 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s），空转时间过长，建议收紧时长或提高信息密度。`)
       if (pStatus === 'pass') pStatus = 'warn'
+    }
+
+    // Offscreen door-knock spatial isolation guard (prevent inside-out knocking)
+    if (
+      /门外[^。\n]{0,20}(?:叩门|敲门)|(?:叩门|敲门)[^。\n]{0,20}门外/.test(raw)
+      && /(?:掌心|手|手指|拳).{0,8}(?:贴|抵|按|扶|碰|摸).{0,4}门|(?:贴|抵|按)门闩/.test(raw)
+      && !/远离(?:木门|门板)|未触门|切室外|门外机位/.test(raw)
+    ) {
+      pMsgs.push('门外叩门时室内角色手部紧贴门闩/门板，视频模型极易画成「从门内向门外敲门」；请让室内角色双手远离木门或切室外机位。')
+      pStatus = 'fail'
+    }
+
+    // Action density guard (prevent 2x fast-forward cramming in short segments)
+    const RUSH_ACTION_RE = /放下|拎起|端起|呷|喝|起身|快步|走到|走至|抽开|拉开|推门|跨进|反手带门|合门|抖落|落座|扣回|扫进/g
+    for (const seg of segLines) {
+      const tm = seg.match(/^(\d+(?:\.\d+)?)\s*[-–~—]\s*(\d+(?:\.\d+)?)\s*秒/)
+      if (!tm) continue
+      const segDur = Number(tm[2]) - Number(tm[1])
+      const actionHits = seg.match(RUSH_ACTION_RE) || []
+      if (segDur <= 3.5 && actionHits.length >= 4 && !/打斗|厮杀|闪避|格挡/.test(seg)) {
+        pMsgs.push(`片段「${tm[0]}」(${segDur.toFixed(1)}s) 塞入 ${actionHits.length} 个连续动作（${actionHits.slice(0, 4).join('、')}），视频模型易加速成快进；建议拆疏或拉长到 4–5s。`)
+        if (pStatus === 'pass') pStatus = 'warn'
+        break
+      }
     }
 
     // Anti-slow-motion check: crisp physical impacts given >= 2s standalone segment without realtime/slow-mo note
