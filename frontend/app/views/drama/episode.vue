@@ -779,6 +779,23 @@
                           >{{ prevFrameChainDecision.level === 'recommended' ? '建议' : prevFrameChainDecision.level === 'optional' ? '可选' : '不建议' }}</span>
                         </button>
                         <button
+                          v-if="nextSbWithVideo"
+                          type="button"
+                          class="btn btn-sm"
+                          :disabled="extractingNextFrameIds.includes(selectedSb?.id)"
+                          :title="nextFrameChainDecision ? `${nextFrameChainDecision.reason}（点击可抽取分镜 ${nextSbWithVideo.storyboard_number || nextSbWithVideo.storyboardNumber} 首帧作为本镜尾帧）` : 'Use next shot first frame as last frame'"
+                          @click="useNextFirstFrame(selectedSb)"
+                        >
+                          <Loader2 v-if="extractingNextFrameIds.includes(selectedSb?.id)" :size="11" class="animate-spin" />
+                          <Link2 v-else :size="11" />
+                          {{ locale.startsWith('zh') ? '锁定下一镜首帧' : 'Lock Next Frame' }}
+                          <span
+                            v-if="nextFrameChainDecision && locale.startsWith('zh')"
+                            class="frame-chain-pill"
+                            :class="'is-' + nextFrameChainDecision.level"
+                          >{{ nextFrameChainDecision.level === 'recommended' ? '建议' : nextFrameChainDecision.level === 'optional' ? '可选' : '不建议' }}</span>
+                        </button>
+                        <button
                           v-if="unboundMentionedAssets.length"
                           type="button"
                           class="btn btn-sm ref-sync-btn"
@@ -800,9 +817,9 @@
                       </div>
                     </div>
 
-                    <div v-if="selectedSbFirstFrame || boundRefSlots.length || unboundMentionedAssets.length" class="prompt-ref-strip">
+                    <div v-if="selectedSbFirstFrame || selectedSbLastFrame || boundRefSlots.length || unboundMentionedAssets.length" class="prompt-ref-strip">
                       <!-- Extracted Previous-Shot Continuity First Frame Card -->
-                      <div v-if="selectedSbFirstFrame" class="prompt-ref-card is-scene">
+                      <div v-if="selectedSbFirstFrame" class="prompt-ref-card is-scene" :class="{ 'is-stale-frame': firstFrameStaleInfo.stale }">
                         <div class="prompt-ref-media">
                           <button
                             type="button"
@@ -829,7 +846,43 @@
                         </div>
                         <div class="prompt-ref-foot">
                           <div class="prompt-ref-name-row">
-                            <span class="prompt-ref-name truncate">{{ locale.startsWith('zh') ? '首帧衔接' : 'First Frame' }}</span>
+                            <span class="prompt-ref-name truncate" :title="firstFrameStaleInfo.stale ? firstFrameStaleInfo.reason : undefined">
+                              {{ firstFrameStaleInfo.stale ? (locale.startsWith('zh') ? '首帧已过期' : 'Stale') : (locale.startsWith('zh') ? '首帧衔接' : 'First Frame') }}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <!-- Extracted Next-Shot Continuity Last Frame Card -->
+                      <div v-if="selectedSbLastFrame" class="prompt-ref-card is-scene" :class="{ 'is-stale-frame': lastFrameStaleInfo.stale }">
+                        <div class="prompt-ref-media">
+                          <button
+                            type="button"
+                            class="prompt-ref-thumb-btn"
+                            :aria-label="locale.startsWith('zh') ? '查看尾帧锁定图' : 'Preview last frame'"
+                            @click.stop="openImageViewer(assetImageSrc({ imageUrl: selectedSbLastFrame }), locale.startsWith('zh') ? '尾帧锁定（下一镜首帧）' : 'Last Frame')"
+                          >
+                            <img
+                              :src="thumbOf(assetImageSrc({ imageUrl: selectedSbLastFrame }))"
+                              :alt="locale.startsWith('zh') ? '尾帧锁定' : 'Last Frame'"
+                              loading="lazy"
+                              @error="thumbFallback($event, assetImageSrc({ imageUrl: selectedSbLastFrame }))"
+                            />
+                          </button>
+                          <span class="prompt-ref-order mono is-scene">{{ lastFrameStaleInfo.stale ? (locale.startsWith('zh') ? '过期' : 'OLD') : (locale.startsWith('zh') ? '尾帧' : 'END') }}</span>
+                          <button
+                            type="button"
+                            class="prompt-ref-del-btn"
+                            :title="locale.startsWith('zh') ? '移除尾帧锁定' : 'Remove last frame'"
+                            @click.stop="clearLastFrame(selectedSb)"
+                          >
+                            <X :size="11" />
+                          </button>
+                        </div>
+                        <div class="prompt-ref-foot">
+                          <div class="prompt-ref-name-row">
+                            <span class="prompt-ref-name truncate" :title="lastFrameStaleInfo.stale ? lastFrameStaleInfo.reason : undefined">
+                              {{ lastFrameStaleInfo.stale ? (locale.startsWith('zh') ? '尾帧已过期' : 'Stale') : (locale.startsWith('zh') ? '尾帧锁定' : 'Last Frame') }}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -1480,7 +1533,7 @@ import ShotTakesPanel from '~/components/episode/ShotTakesPanel.vue'
 import VideoPromptAuditBar from '~/components/episode/VideoPromptAuditBar.vue'
 import BlockingPadModal from '~/components/episode/BlockingPadModal.vue'
 import { applyLightingPresetToVideoPrompt, ensureNoSubtitleLine, insertBlockingIntoVideoPrompt } from '~/utils/video-prompt-lint'
-import { evaluatePrevFrameChain } from '~/utils/frame-chain'
+import { evaluatePrevFrameChain, isFirstFrameStale, isLastFrameStale, resolveHeadTailPlan } from '~/utils/frame-chain'
 
 definePageMeta({ layout: 'studio' })
 
@@ -2686,28 +2739,16 @@ async function runSerialVideoPipeline(rawTargets) {
       const provider = String(selectedVideoOpt?.provider || '')
       const isAliyunProvider = /aliyun/i.test(provider)
 
-      // Only auto-extract previous shot last frame for high-confidence continuous shots (and when not already manually set)
-      const hasManualFirstFrame = !!(sb.first_frame_image || sb.firstFrameImage)
-      const prevHasVid = !!(prev?.video_url || prev?.videoUrl)
-      if (!hasManualFirstFrame && prevHasVid) {
-        const decision = evaluatePrevFrameChain(prev, sb, { provider })
-        if (decision.shouldAutoChain) {
-          videoPipelineState.value.statusText = `${completedCount}/${orderedTargets.length} 镜${shotNum} 承接尾帧…`
-          try {
-            const chainRes = await storyboardAPI.usePrevLastFrame(sb.id)
-            sb.first_frame_image = chainRes.first_frame_image
-            sb.firstFrameImage = chainRes.first_frame_image
-          } catch (e) {
-            console.warn('auto chain skipped', shotNum, e)
-          }
-        }
-      }
+      // Automatically ensure both head (prev tail) and tail (next head) frames are fresh when chained
+      videoPipelineState.value.statusText = `${completedCount}/${orderedTargets.length} 镜${shotNum} 校对首尾帧…`
+      await ensureFreshHeadTailFrames(sb, provider)
 
       let shotOk = false
       for (let attempt = 0; attempt <= cooldownWaits.length; attempt++) {
         if (videoPipelineState.value.stopRequested) break
         const referenceImages = getShotReferenceImages(sb)
         const firstFrameRaw = sb.first_frame_image || sb.firstFrameImage || ''
+        const lastFrameRaw = sb.last_frame_image || sb.lastFrameImage || ''
         const latest = latestVideoTask(sb.id)
         const params = {
           storyboard_id: sb.id,
@@ -2720,6 +2761,7 @@ async function runSerialVideoPipeline(rawTargets) {
           config_id: ownerConfigId(videoModelOptions.value, videoModel.value),
           reference_image_urls: referenceImages,
           ...((firstFrameRaw && !isAliyunProvider) ? { first_frame_url: firstFrameRaw } : {}),
+          ...((lastFrameRaw && !isAliyunProvider) ? { last_frame_url: lastFrameRaw } : {}),
           force_new: latest?.status === 'failed' || attempt > 0,
         }
         if (!params.prompt && !referenceImages.length) {
@@ -3981,6 +4023,112 @@ async function clearFirstFrame(sb) {
     toastError(e)
   }
 }
+const extractingNextFrameIds = ref([])
+const selectedSbLastFrame = computed(() => {
+  const sb = selectedSb.value
+  return sb?.last_frame_image || sb?.lastFrameImage || ''
+})
+const nextSbWithVideo = computed(() => {
+  const cur = selectedSb.value
+  if (!cur) return null
+  const ordered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+  const idx = ordered.findIndex(item => item.id === cur.id)
+  if (idx < 0 || idx >= ordered.length - 1) return null
+  const next = ordered[idx + 1]
+  const url = next?.video_url || next?.videoUrl || ''
+  return url ? next : null
+})
+const nextFrameChainDecision = computed(() => {
+  const cur = selectedSb.value
+  const next = nextSbWithVideo.value
+  if (!cur || !next) return null
+  const opt = videoModelOptions.value.find(o => o.key === videoModel.value || o.value === videoModel.value)
+  return evaluatePrevFrameChain(cur, next, { provider: opt?.provider || '' })
+})
+const firstFrameStaleInfo = computed(() => {
+  const cur = selectedSb.value
+  if (!cur) return { stale: false, autoExtracted: false, reason: '' }
+  const ordered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+  const idx = ordered.findIndex(item => item.id === cur.id)
+  const prev = idx > 0 ? ordered[idx - 1] : null
+  return isFirstFrameStale(cur, prev)
+})
+const lastFrameStaleInfo = computed(() => {
+  const cur = selectedSb.value
+  if (!cur) return { stale: false, autoExtracted: false, reason: '' }
+  const ordered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+  const idx = ordered.findIndex(item => item.id === cur.id)
+  const next = idx >= 0 && idx < ordered.length - 1 ? ordered[idx + 1] : null
+  return isLastFrameStale(cur, next)
+})
+async function useNextFirstFrame(sb) {
+  if (!sb?.id || extractingNextFrameIds.value.includes(sb.id)) return
+  extractingNextFrameIds.value.push(sb.id)
+  try {
+    const res = await storyboardAPI.useNextFirstFrame(sb.id)
+    sb.last_frame_image = res.last_frame_image
+    sb.lastFrameImage = res.last_frame_image
+    toast.success(locale.value.startsWith('zh') ? `已锁定分镜 ${res.source_storyboard_number} 首帧作为本镜尾帧` : 'Locked next shot first frame')
+    await refresh()
+  } catch (e) {
+    toastError(e)
+  } finally {
+    extractingNextFrameIds.value = extractingNextFrameIds.value.filter(id => id !== sb.id)
+  }
+}
+async function clearLastFrame(sb) {
+  if (!sb?.id) return
+  try {
+    await storyboardAPI.update(sb.id, { last_frame_image: null })
+    sb.last_frame_image = null
+    sb.lastFrameImage = null
+    toast.success(locale.value.startsWith('zh') ? '已移除尾帧锁定' : 'Removed last frame')
+  } catch (e) {
+    toastError(e)
+  }
+}
+function notifyStaleNeighbors(storyboardId) {
+  const ordered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+  const idx = ordered.findIndex(item => item.id === storyboardId)
+  if (idx < 0) return
+  const cur = ordered[idx]
+  const curNum = cur.storyboard_number ?? cur.storyboardNumber
+  const prev = idx > 0 ? ordered[idx - 1] : null
+  const next = idx < ordered.length - 1 ? ordered[idx + 1] : null
+  const notes = []
+  if (next && isFirstFrameStale(next, cur).stale) {
+    notes.push(`分镜 ${next.storyboard_number ?? next.storyboardNumber} 的承接首帧已过期`)
+  }
+  if (prev && isLastFrameStale(prev, cur).stale) {
+    notes.push(`分镜 ${prev.storyboard_number ?? prev.storyboardNumber} 的锁定尾帧已过期`)
+  }
+  if (notes.length && locale.value.startsWith('zh')) {
+    toast.warning(`分镜 ${curNum} 已更新：${notes.join('、')}，重生成或点「承接」即可同步最新帧。`, { duration: 7500 })
+  }
+}
+async function ensureFreshHeadTailFrames(sb, provider) {
+  if (!sb?.id || /aliyun/i.test(String(provider || ''))) return
+  const ordered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
+  const idx = ordered.findIndex(item => item.id === sb.id)
+  if (idx < 0) return
+  const prev = idx > 0 ? ordered[idx - 1] : null
+  const next = idx < ordered.length - 1 ? ordered[idx + 1] : null
+  const plan = resolveHeadTailPlan(prev, sb, next, { provider })
+  if (plan.needPrevTail) {
+    try {
+      const r = await storyboardAPI.usePrevLastFrame(sb.id)
+      sb.first_frame_image = r.first_frame_image
+      sb.firstFrameImage = r.first_frame_image
+    } catch (e) { console.warn('refresh prev tail failed', sb.id, e) }
+  }
+  if (plan.needNextHead) {
+    try {
+      const r = await storyboardAPI.useNextFirstFrame(sb.id)
+      sb.last_frame_image = r.last_frame_image
+      sb.lastFrameImage = r.last_frame_image
+    } catch (e) { console.warn('refresh next head failed', sb.id, e) }
+  }
+}
 
 const showBlockingPad = ref(false)
 const blockingCharacterNames = computed(() => {
@@ -4581,10 +4729,14 @@ async function genVid(sb, opts = {}) {
   const forceNew = opts.forceNew || latest?.status === 'failed'
   if (forceNew && !window.confirm(t('episode.recovery.confirmNew'))) return
   const referenceImages = getShotReferenceImages(sb)
+  const selectedVideoOpt = videoModelOptions.value.find(o => o.key === videoModel.value || o.value === videoModel.value)
+  const provider = String(selectedVideoOpt?.provider || '')
+  const isAliyunProvider = /aliyun/i.test(provider)
+  // 重生成中间镜头（如 A -> B -> C 重生成 B）时自动确保首帧（A 尾）与尾帧（C 首）为最新有效帧
+  await ensureFreshHeadTailFrames(sb, provider)
   const firstFrameRaw = sb.first_frame_image || sb.firstFrameImage || ''
-  const selectedVideoOpt = videoModelOptions.value.find(o => o.value === videoModel.value)
-  const isAliyunProvider = /aliyun/i.test(String(selectedVideoOpt?.provider || ''))
-  // 参考素材完全来自分镜绑定的角色/场景/道具图片；非阿里云模型同时透传首帧衔接图
+  const lastFrameRaw = sb.last_frame_image || sb.lastFrameImage || ''
+  // 参考素材完全来自分镜绑定的角色/场景/道具图片；非阿里云模型同时透传首帧与尾帧衔接图
   const params = {
     storyboard_id: sb.id,
     drama_id: dramaId,
@@ -4596,6 +4748,7 @@ async function genVid(sb, opts = {}) {
     config_id: ownerConfigId(videoModelOptions.value, videoModel.value),
     reference_image_urls: referenceImages,
     ...((firstFrameRaw && !isAliyunProvider) ? { first_frame_url: firstFrameRaw } : {}),
+    ...((lastFrameRaw && !isAliyunProvider) ? { last_frame_url: lastFrameRaw } : {}),
   }
   if (!params.prompt && !referenceImages.length) {
     toast.error(t('episode.vid.needRefOrPrompt'))
@@ -4639,6 +4792,7 @@ async function pollVideoGeneration(generationId, storyboardId) {
         pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== storyboardId)
         delete failedVideoMessages.value[storyboardId]
         toast.success(t('episode.vid.genDone'))
+        notifyStaleNeighbors(storyboardId)
         return
       }
       if (res?.status === 'failed') {

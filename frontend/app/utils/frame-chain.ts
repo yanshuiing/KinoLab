@@ -18,6 +18,10 @@ export interface FrameChainShot {
   characterIds?: number[] | null
   video_url?: string | null
   videoUrl?: string | null
+  first_frame_image?: string | null
+  firstFrameImage?: string | null
+  last_frame_image?: string | null
+  lastFrameImage?: string | null
 }
 
 export interface FrameChainDecision {
@@ -127,4 +131,148 @@ ${vpHead}`
   }
 
   return { level: 'optional', shouldAutoChain: false, reason: '同场同时段但无明确顺接标记，可按需手动点' }
+}
+
+export interface FrameStaleInfo {
+  stale: boolean
+  autoExtracted: boolean
+  sourceShotId?: number
+  sourceSlug?: string
+  reason: string
+}
+
+export interface HeadTailRefreshPlan {
+  needPrevTail: boolean
+  prevReason: string
+  needNextHead: boolean
+  nextReason: string
+}
+
+export function extractVideoSlug(url: string | null | undefined): string {
+  const raw = (url || '').trim()
+  if (!raw) return ''
+  const base = raw.split('?')[0]!.split('/').pop() || ''
+  const stem = base.replace(/\.[^.]+$/, '')
+  return stem.replace(/[^a-zA-Z0-9_-]+/g, '').slice(0, 32)
+}
+
+function parseAutoFrameMeta(
+  frameUrl: string | null | undefined,
+  dir: 'prev' | 'next',
+): { autoExtracted: boolean; sourceShotId?: number; sourceSlug?: string } {
+  const raw = (frameUrl || '').trim()
+  if (!raw) return { autoExtracted: false }
+  const file = raw.split('?')[0]!.split('/').pop() || ''
+  // New format: sb-{cur}-{prev|next}-{srcId}-{slug}-{ts}.jpg
+  const reNew = new RegExp(`^sb-\\d+-${dir}-(\\d+)-([a-zA-Z0-9_-]+)-(\\d+)\\.[a-zA-Z0-9]+$`)
+  const mNew = file.match(reNew)
+  if (mNew) {
+    return { autoExtracted: true, sourceShotId: Number(mNew[1]), sourceSlug: mNew[2] }
+  }
+  // Legacy format: sb-{cur}-{prev|next}-{srcId}-{ts}.jpg
+  const reOld = new RegExp(`^sb-\\d+-${dir}-(\\d+)-(\\d{10,})\\.[a-zA-Z0-9]+$`)
+  const mOld = file.match(reOld)
+  if (mOld) {
+    return { autoExtracted: true, sourceShotId: Number(mOld[1]) }
+  }
+  return { autoExtracted: false }
+}
+
+/** Detect whether `cur.first_frame_image` came from an outdated/missing previous shot video */
+export function isFirstFrameStale(
+  cur: FrameChainShot | null | undefined,
+  prev: FrameChainShot | null | undefined,
+): FrameStaleInfo {
+  const frameUrl = cur?.first_frame_image ?? cur?.firstFrameImage ?? ''
+  const meta = parseAutoFrameMeta(frameUrl, 'prev')
+  if (!meta.autoExtracted) return { stale: false, autoExtracted: false, reason: '' }
+  const prevUrl = prev?.video_url ?? prev?.videoUrl ?? ''
+  if (!prev || !prevUrl.trim()) {
+    return { ...meta, stale: true, reason: '上一镜视频已缺失，当前首帧来源失效' }
+  }
+  if (meta.sourceShotId && Number(prev.id) && meta.sourceShotId !== Number(prev.id)) {
+    return { ...meta, stale: true, reason: '上一镜顺序已变更，当前首帧来自其他镜头' }
+  }
+  if (meta.sourceSlug) {
+    const curSlug = extractVideoSlug(prevUrl)
+    if (curSlug && curSlug !== meta.sourceSlug) {
+      return { ...meta, stale: true, reason: '上一镜视频已重新生成，当前首帧仍是旧视频尾帧' }
+    }
+  }
+  return { ...meta, stale: false, reason: '' }
+}
+
+/** Detect whether `cur.last_frame_image` came from an outdated/missing next shot video */
+export function isLastFrameStale(
+  cur: FrameChainShot | null | undefined,
+  next: FrameChainShot | null | undefined,
+): FrameStaleInfo {
+  const frameUrl = cur?.last_frame_image ?? cur?.lastFrameImage ?? ''
+  const meta = parseAutoFrameMeta(frameUrl, 'next')
+  if (!meta.autoExtracted) return { stale: false, autoExtracted: false, reason: '' }
+  const nextUrl = next?.video_url ?? next?.videoUrl ?? ''
+  if (!next || !nextUrl.trim()) {
+    return { ...meta, stale: true, reason: '下一镜视频已缺失，当前尾帧来源失效' }
+  }
+  if (meta.sourceShotId && Number(next.id) && meta.sourceShotId !== Number(next.id)) {
+    return { ...meta, stale: true, reason: '下一镜顺序已变更，当前尾帧来自其他镜头' }
+  }
+  if (meta.sourceSlug) {
+    const curSlug = extractVideoSlug(nextUrl)
+    if (curSlug && curSlug !== meta.sourceSlug) {
+      return { ...meta, stale: true, reason: '下一镜视频已重新生成，当前尾帧仍是旧视频首帧' }
+    }
+  }
+  return { ...meta, stale: false, reason: '' }
+}
+
+/**
+ * When regenerating a middle shot B in A -> B -> C:
+ * - Refresh B.first_frame_image from A's latest tail frame if B should chain A (or already chained A) and frame is missing/stale.
+ * - Refresh B.last_frame_image from C's latest opening frame if C already has a video and should chain B (or already chained B) and frame is missing/stale.
+ */
+export function resolveHeadTailPlan(
+  prev: FrameChainShot | null | undefined,
+  cur: FrameChainShot | null | undefined,
+  next: FrameChainShot | null | undefined,
+  opts?: { provider?: string | null },
+): HeadTailRefreshPlan {
+  if (!cur || (opts?.provider && /aliyun/i.test(opts.provider))) {
+    return { needPrevTail: false, prevReason: '', needNextHead: false, nextReason: '' }
+  }
+  let needPrevTail = false
+  let prevReason = ''
+  const prevUrl = prev?.video_url ?? prev?.videoUrl ?? ''
+  if (prev && prevUrl.trim()) {
+    const firstFrame = cur.first_frame_image ?? cur.firstFrameImage ?? ''
+    const stalePrev = isFirstFrameStale(cur, prev)
+    const chainAB = evaluatePrevFrameChain(prev, cur, opts)
+    if (stalePrev.stale) {
+      needPrevTail = true
+      prevReason = stalePrev.reason
+    } else if (!firstFrame.trim() && chainAB.shouldAutoChain) {
+      needPrevTail = true
+      prevReason = '需承接上一镜最新尾帧'
+    }
+  }
+
+  let needNextHead = false
+  let nextReason = ''
+  const nextUrl = next?.video_url ?? next?.videoUrl ?? ''
+  if (next && nextUrl.trim()) {
+    const lastFrame = cur.last_frame_image ?? cur.lastFrameImage ?? ''
+    const staleNext = isLastFrameStale(cur, next)
+    const nextMeta = parseAutoFrameMeta(next.first_frame_image ?? next.firstFrameImage ?? '', 'prev')
+    const nextWasChainedFromCur = nextMeta.autoExtracted && Number(nextMeta.sourceShotId) === Number(cur.id)
+    const chainBC = evaluatePrevFrameChain(cur, next, opts)
+    if (staleNext.stale) {
+      needNextHead = true
+      nextReason = staleNext.reason
+    } else if (!lastFrame.trim() && (chainBC.shouldAutoChain || nextWasChainedFromCur)) {
+      needNextHead = true
+      nextReason = '下一镜已存在，自动锁定下一镜首帧作为本镜尾帧'
+    }
+  }
+
+  return { needPrevTail, prevReason, needNextHead, nextReason }
 }

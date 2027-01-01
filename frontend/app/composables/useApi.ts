@@ -67,6 +67,7 @@ export const storyboardAPI = {
   update: (id: number, data: any) => api.put(`/storyboards/${id}`, data),
   del: (id: number) => api.del(`/storyboards/${id}`),
   usePrevLastFrame: (id: number) => api.post<{ first_frame_image: string; source_storyboard_id: number; source_storyboard_number: number }>(`/storyboards/${id}/use-prev-last-frame`, {}),
+  useNextFirstFrame: (id: number) => api.post<{ last_frame_image: string; source_storyboard_id: number; source_storyboard_number: number; source_video_url?: string }>(`/storyboards/${id}/use-next-first-frame`, {}),
 }
 
 export const characterAPI = {

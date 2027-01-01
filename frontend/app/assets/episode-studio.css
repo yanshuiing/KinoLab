@@ -4976,3 +4976,10 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   background: rgba(245, 158, 11, 0.16);
   color: #fbbf24;
 }
+.prompt-ref-card.is-stale-frame {
+  border-color: rgba(245, 158, 11, 0.72) !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+.prompt-ref-card.is-stale-frame .prompt-ref-name {
+  color: #fbbf24;
+}

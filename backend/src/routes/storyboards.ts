@@ -230,7 +230,7 @@ app.put('/:id', async (c) => {
     image_prompt: 'imagePrompt', scene_id: 'sceneId', location: 'location',
     time: 'time', atmosphere: 'atmosphere', result: 'result',
     bgm_prompt: 'bgmPrompt', sound_effect: 'soundEffect',
-    video_url: 'videoUrl', first_frame_image: 'firstFrameImage',
+    video_url: 'videoUrl', first_frame_image: 'firstFrameImage', last_frame_image: 'lastFrameImage',
   }
 
   const updates: Record<string, any> = { updatedAt: now() }
@@ -297,7 +297,8 @@ app.post('/:id/use-prev-last-frame', async (c) => {
   const suite = await checkFfmpegSuite()
   if (!suite.ffmpeg) return badRequest(c, '未检测到可用 ffmpeg，无法提取尾帧')
 
-  const outRel = `static/images/refs/sb-${sb.id}-prev-${prev.id}-${Date.now()}.jpg`
+  const prevSlug = path.basename(prev.videoUrl, path.extname(prev.videoUrl)).replace(/[^a-zA-Z0-9_-]+/g, '').slice(0, 32) || 'vid'
+  const outRel = `static/images/refs/sb-${sb.id}-prev-${prev.id}-${prevSlug}-${Date.now()}.jpg`
   const outAbs = path.join(path.resolve(DATA_ROOT), outRel)
   fs.mkdirSync(path.dirname(outAbs), { recursive: true })
 
@@ -324,6 +325,62 @@ app.post('/:id/use-prev-last-frame', async (c) => {
     first_frame_image: outRel,
     source_storyboard_id: prev.id,
     source_storyboard_number: prev.storyboardNumber,
+    source_video_url: prev.videoUrl,
+  })
+})
+
+// POST /storyboards/:id/use-next-first-frame — extract following shot's opening frame as this shot's last_frame_image
+app.post('/:id/use-next-first-frame', async (c) => {
+  const id = Number(c.req.param('id'))
+  const [sb] = await db.select().from(schema.storyboards)
+    .where(and(eq(schema.storyboards.id, id), isNull(schema.storyboards.deletedAt)))
+  if (!sb) return badRequest(c, '镜头不存在')
+
+  const siblings = await db.select().from(schema.storyboards)
+    .where(and(eq(schema.storyboards.episodeId, sb.episodeId), isNull(schema.storyboards.deletedAt)))
+  siblings.sort((a, b) => a.storyboardNumber - b.storyboardNumber)
+  const idx = siblings.findIndex(item => item.id === sb.id)
+  if (idx < 0 || idx >= siblings.length - 1) return badRequest(c, '当前为最后一镜，没有下一镜可衔接')
+
+  const next = siblings[idx + 1]!
+  if (!next.videoUrl?.trim()) return badRequest(c, `下一镜（分镜 ${next.storyboardNumber}）尚未生成视频`)
+
+  const safeVideo = resolveSafeStaticPath(next.videoUrl)
+  if (!safeVideo || !fs.existsSync(safeVideo.abs)) {
+    return badRequest(c, `下一镜（分镜 ${next.storyboardNumber}）的视频文件不可用`)
+  }
+  const suite = await checkFfmpegSuite()
+  if (!suite.ffmpeg) return badRequest(c, '未检测到可用 ffmpeg，无法提取首帧')
+
+  const nextSlug = path.basename(next.videoUrl, path.extname(next.videoUrl)).replace(/[^a-zA-Z0-9_-]+/g, '').slice(0, 32) || 'vid'
+  const outRel = `static/images/refs/sb-${sb.id}-next-${next.id}-${nextSlug}-${Date.now()}.jpg`
+  const outAbs = path.join(path.resolve(DATA_ROOT), outRel)
+  fs.mkdirSync(path.dirname(outAbs), { recursive: true })
+
+  // Seek 0.05s from start to avoid pure-black codec lead frame; fallback to frame 0
+  let code = await runFfmpegFrame(['-y', '-ss', '0.05', '-i', safeVideo.abs, '-frames:v', '1', '-q:v', '2', outAbs])
+  if (code !== 0 || !fs.existsSync(outAbs) || fs.statSync(outAbs).size === 0) {
+    code = await runFfmpegFrame(['-y', '-i', safeVideo.abs, '-frames:v', '1', '-q:v', '2', outAbs])
+  }
+  if (code !== 0 || !fs.existsSync(outAbs) || fs.statSync(outAbs).size === 0) {
+    return badRequest(c, '提取下一镜首帧失败')
+  }
+
+  await db.update(schema.storyboards)
+    .set({ lastFrameImage: outRel, updatedAt: now() })
+    .where(eq(schema.storyboards.id, sb.id))
+
+  logTaskSuccess('StoryboardAPI', 'use-next-first-frame', {
+    storyboardId: sb.id,
+    sourceStoryboardId: next.id,
+    sourceShotNumber: next.storyboardNumber,
+    outRel,
+  })
+  return success(c, {
+    last_frame_image: outRel,
+    source_storyboard_id: next.id,
+    source_storyboard_number: next.storyboardNumber,
+    source_video_url: next.videoUrl,
   })
 })
 

@@ -21,3 +21,47 @@ test('evaluatePrevFrameChain recommends continuous same-scene shots and avoids r
   assert.equal(evaluatePrevFrameChain(s6, gray).level, 'optional')
   assert.equal(evaluatePrevFrameChain(s6, gray).shouldAutoChain, false)
 })
+
+import { isFirstFrameStale, isLastFrameStale, resolveHeadTailPlan } from '../../frontend/app/utils/frame-chain.ts'
+
+test('stale frame detection and middle-shot regeneration head/tail plan handle A -> B -> C cleanly', () => {
+  const s1 = { id: 1, storyboard_number: 1, scene_id: 2, time: '午后', shot_type: '中景', character_ids: [9, 10], video_url: 'static/videos/task-101.mp4' }
+  const s2 = {
+    id: 2, storyboard_number: 2, scene_id: 2, time: '午后', shot_type: '近景', character_ids: [9, 10],
+    description: '【承接】接分镜1', video_url: 'static/videos/task-102.mp4',
+    first_frame_image: 'static/images/refs/sb-2-prev-1-task-100-1798799000000.jpg',
+    last_frame_image: null,
+  }
+  const s3 = {
+    id: 3, storyboard_number: 3, scene_id: 2, time: '午后', shot_type: '近景', character_ids: [9, 10],
+    description: '【承接】接分镜2', video_url: 'static/videos/task-103.mp4',
+    first_frame_image: 'static/images/refs/sb-3-prev-2-task-102-1798799001000.jpg',
+  }
+
+  // s1 regenerated task-100 -> task-101 => s2 first_frame_image is now stale!
+  const staleB = isFirstFrameStale(s2, s1)
+  assert.equal(staleB.stale, true)
+  assert.match(staleB.reason, /已重新生成/)
+
+  // Regenerating middle shot s2 MUST refresh BOTH head (from s1) and tail (from s3)!
+  const plan = resolveHeadTailPlan(s1, s2, s3, { provider: 'openai-compatible' })
+  assert.equal(plan.needPrevTail, true)
+  assert.equal(plan.needNextHead, true)
+
+  // After s2 regenerates to task-200, s3.first_frame_image (pointing to task-102) becomes stale!
+  const s2New = { ...s2, video_url: 'static/videos/task-200.mp4' }
+  assert.equal(isFirstFrameStale(s3, s2New).stale, true)
+
+  // If s2.last_frame_image points to task-103 and s3 changes to task-300, last_frame becomes stale!
+  const s2WithEnd = { ...s2New, last_frame_image: 'static/images/refs/sb-2-next-3-task-103-1798799005000.jpg' }
+  assert.equal(isLastFrameStale(s2WithEnd, s3).stale, false)
+  assert.equal(isLastFrameStale(s2WithEnd, { ...s3, video_url: 'static/videos/task-300.mp4' }).stale, true)
+
+  // Aliyun Wan skips auto head/tail mixing
+  const aliyunPlan = resolveHeadTailPlan(s1, s2, s3, { provider: 'aliyun' })
+  assert.equal(aliyunPlan.needPrevTail, false)
+  assert.equal(aliyunPlan.needNextHead, false)
+
+  // Deleting s1 video marks s2 first frame stale
+  assert.equal(isFirstFrameStale(s2, { ...s1, video_url: null }).stale, true)
+})

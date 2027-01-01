@@ -97,7 +97,7 @@ test('POST /storyboards/:id/use-prev-last-frame extracts last frame and guards i
     const body = await r2.json() as any
     assert.equal(body.data.source_storyboard_id, sb1.id)
     assert.equal(body.data.source_storyboard_number, 1)
-    assert.match(body.data.first_frame_image, /^static\/images\/refs\/sb-\d+-prev-\d+-\d+\.jpg$/)
+    assert.match(body.data.first_frame_image, /^static\/images\/refs\/sb-\d+-prev-\d+-[a-zA-Z0-9_-]+-\d+\.jpg$/)
     extractedAbs = path.join(path.resolve(DATA_ROOT), body.data.first_frame_image)
     assert.ok(fs.existsSync(extractedAbs) && fs.statSync(extractedAbs).size > 200)
 
