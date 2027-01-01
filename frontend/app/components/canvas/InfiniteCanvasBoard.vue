@@ -1668,9 +1668,12 @@ defineExpose({ fitAll, undo, redo, canUndo: computed(() => undoStack.value.lengt
 
 .ic-create-dock {
   position: absolute;
-  left: 50%;
+  left: auto;
+  right: 16px;
   bottom: 16px;
-  transform: translateX(-50%);
+  transform: none;
+  max-width: calc(100% - 340px);
+  overflow-x: auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;

@@ -3058,7 +3058,15 @@
 
 /* Batch Bind Modal */
 .batch-bind-dialog {
-  width: min(560px, calc(100vw - 36px));
+  width: min(580px, calc(100vw - 36px));
+}
+.batch-bind-head {
+  align-items: flex-start;
+}
+.batch-bind-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-3);
 }
 .batch-bind-body {
   display: flex;
@@ -5085,4 +5093,16 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
   .prod-content > .wizard-step-bar {
     flex-wrap: wrap;
   }
+}
+.prompt-ref-dock-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.prompt-ref-dock-label {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.prompt-ref-dock-actions {
+  flex-wrap: wrap;
+  gap: 5px;
 }

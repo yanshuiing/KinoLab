@@ -784,7 +784,7 @@
                   <div class="prompt-ref-dock">
                     <div class="prompt-ref-dock-head">
                       <div class="prompt-ref-dock-title">
-                        <span class="prompt-ref-dock-label">{{ t('episode.ref.title') }}</span>
+                        <span class="prompt-ref-dock-label" :title="locale.startsWith('zh') ? '点 @ 或拖入上方插入引用' : 'Click @ or drag into prompt'">{{ t('episode.ref.title') }}</span>
                         <span
                           class="tag mono prompt-ref-count-tag"
                           :title="locale.startsWith('zh')
@@ -793,9 +793,7 @@
                         >
                           {{ boundRefSlots.length }}/{{ refImageLimit }}
                         </span>
-                        <span v-if="boundRefSlots.length" class="prompt-ref-dock-hint">
-                          {{ locale.startsWith('zh') ? '点 @ 或拖入上方插入引用' : 'Click @ or drag into prompt' }}
-                        </span>
+
                       </div>
 
                       <div class="prompt-ref-dock-actions">
@@ -1411,12 +1409,12 @@
       />
 
       <!-- Batch Bind Reference Assets Modal -->
-      <div v-if="batchBind.open" class="modal-overlay" @click.self="batchBind.open = false">
-        <div class="modal-dialog batch-bind-dialog">
-          <div class="modal-head">
+      <div v-if="batchBind.open" class="overlay" @click.self="batchBind.open = false">
+        <div class="dialog batch-bind-dialog" role="dialog" aria-modal="true">
+          <header class="dialog-head batch-bind-head">
             <div>
-              <div class="modal-title">{{ locale.startsWith('zh') ? '批量绑定参考素材' : 'Batch Bind Reference Assets' }}</div>
-              <div class="modal-sub">
+              <h2 class="dialog-title">{{ locale.startsWith('zh') ? '批量绑定参考素材' : 'Batch Bind Reference Assets' }}</h2>
+              <div class="batch-bind-sub">
                 {{ locale.startsWith('zh')
                   ? `将应用到 ${batchBindTargetSbs.length} 个分镜（${batchBindSummaryLabel}）`
                   : `Applies to ${batchBindTargetSbs.length} shot(s)` }}
@@ -1425,9 +1423,9 @@
             <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="batchBind.open = false">
               <X :size="15" />
             </button>
-          </div>
+          </header>
 
-          <div class="modal-body batch-bind-body">
+          <div class="dialog-body batch-bind-body">
             <!-- Scene: single choice (keep / clear / set specific scene) -->
             <div v-if="scenes.length" class="batch-bind-section">
               <div class="batch-bind-label">
@@ -1523,7 +1521,7 @@
             </div>
           </div>
 
-          <div class="modal-foot">
+          <footer class="dialog-foot">
             <button type="button" class="btn" @click="batchBind.open = false">{{ t('common.cancel') }}</button>
             <button
               type="button"
@@ -1534,7 +1532,7 @@
               <Loader2 v-if="batchBind.saving" :size="13" class="animate-spin" />
               {{ locale.startsWith('zh') ? `应用到 ${batchBindTargetSbs.length} 个分镜` : `Apply to ${batchBindTargetSbs.length} shots` }}
             </button>
-          </div>
+          </footer>
         </div>
       </div>
     </main>

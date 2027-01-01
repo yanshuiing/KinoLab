@@ -240,7 +240,7 @@ function facingArrow(deg: number) {
 }
 
 function shortLabel(name: string) {
-  return name.slice(0, 2)
+  return name.trim().slice(0, 1)
 }
 
 function cardinalSide(dx: number, dy: number) {
