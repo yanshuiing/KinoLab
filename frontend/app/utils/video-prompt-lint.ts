@@ -235,3 +235,43 @@ export function applyLightingPresetToAtmosphere(atmosphere: string, presetId: Li
   const sep = /[。；;]$/.test(text) ? '' : '；'
   return `${text}${sep}${preset.clause}`
 }
+
+function findMetaInsertIndex(lines: string[]): number {
+  if (!lines.length) return 0
+  let idx = 0
+  if (/^出场人物[：:]|^场景[：:]/.test(lines[0]!.trim())) idx = 1
+  if (idx < lines.length && /严禁字幕|禁止字幕|无字幕/.test(lines[idx]!.trim())) idx++
+  return idx
+}
+
+/** Directly write/replace the lighting preset line inside video_prompt (WYSIWYG for video generation) */
+export function applyLightingPresetToVideoPrompt(videoPrompt: string, presetId: LightingPreset['id']): string {
+  const preset = LIGHTING_PRESETS.find(p => p.id === presetId)
+  if (!preset) return videoPrompt
+  const raw = (videoPrompt || '').replace(/\r\n/g, '\n')
+  const lines = raw.split('\n').filter((line) => {
+    const t = line.trim()
+    return !LIGHTING_PRESETS.some(p => t === p.clause || t === `布光：${p.clause}`)
+  })
+  while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop()
+  const lightingLine = `布光：${preset.clause}`
+  if (!lines.length) return lightingLine
+  const idx = findMetaInsertIndex(lines)
+  lines.splice(idx, 0, lightingLine)
+  return lines.join('\n')
+}
+
+/** Insert or replace the blocking/axis line right after header/zero-subtitle/lighting lines (never duplicating) */
+export function insertBlockingIntoVideoPrompt(videoPrompt: string, blockingText: string): string {
+  const clean = (blockingText || '').trim()
+  if (!clean) return videoPrompt
+  const line = `站位机位：${clean}`
+  const raw = (videoPrompt || '').replace(/\r\n/g, '\n')
+  const lines = raw.split('\n').filter(l => !/^站位机位[：:]/.test(l.trim()))
+  while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop()
+  if (!lines.length) return line
+  let idx = findMetaInsertIndex(lines)
+  if (idx < lines.length && /^布光[：:]/.test(lines[idx]!.trim())) idx++
+  lines.splice(idx, 0, line)
+  return lines.join('\n')
+}

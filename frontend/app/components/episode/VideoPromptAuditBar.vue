@@ -87,9 +87,9 @@ const overallStatus = computed<'pass' | 'warn' | 'fail'>(() => {
 })
 
 const activePresetId = computed(() => {
-  const atmo = props.atmosphere || ''
+  const combined = props.videoPrompt || ''
   for (const p of LIGHTING_PRESETS) {
-    if (atmo.includes(p.clause)) return p.id
+    if (combined.includes(p.clause)) return p.id
   }
   return ''
 })

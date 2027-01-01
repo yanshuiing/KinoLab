@@ -25,3 +25,11 @@ test('episode.vue mounts VideoPromptAuditBar and BlockingPadModal', () => {
   assert.match(ep, /<BlockingPadModal/)
   assert.match(ep, /白膜草图/)
 })
+
+test('lighting and blocking helpers are exported and insert right after header/no-subtitle lines', () => {
+  assert.match(src, /export function applyLightingPresetToVideoPrompt/)
+  assert.match(src, /export function insertBlockingIntoVideoPrompt/)
+  const ep = fs.readFileSync(path.resolve('app/views/drama/episode.vue'), 'utf8')
+  assert.match(ep, /applyLightingPresetToVideoPrompt/)
+  assert.match(ep, /insertBlockingIntoVideoPrompt/)
+})

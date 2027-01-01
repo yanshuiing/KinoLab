@@ -1458,7 +1458,7 @@ import EpisodeRefPickerModal from '~/components/episode/EpisodeRefPickerModal.vu
 import ShotTakesPanel from '~/components/episode/ShotTakesPanel.vue'
 import VideoPromptAuditBar from '~/components/episode/VideoPromptAuditBar.vue'
 import BlockingPadModal from '~/components/episode/BlockingPadModal.vue'
-import { applyLightingPresetToAtmosphere, ensureNoSubtitleLine } from '~/utils/video-prompt-lint'
+import { applyLightingPresetToVideoPrompt, ensureNoSubtitleLine, insertBlockingIntoVideoPrompt } from '~/utils/video-prompt-lint'
 
 definePageMeta({ layout: 'studio' })
 
@@ -3815,18 +3815,16 @@ function onFixNoSubtitle(sb) {
 }
 function onApplyLightingPreset(sb, presetId) {
   if (!sb) return
-  const next = applyLightingPresetToAtmosphere(sb.atmosphere || '', presetId)
-  updateField(sb, 'atmosphere', next)
-  toast.success(locale.value.startsWith('zh') ? '已更新本镜布光取向' : 'Updated lighting preset')
+  const next = applyLightingPresetToVideoPrompt(sb.video_prompt || sb.videoPrompt || '', presetId)
+  updateField(sb, 'video_prompt', next)
+  toast.success(locale.value.startsWith('zh') ? '已直接写入视频提示词（生成时生效）' : 'Applied lighting preset to video prompt')
 }
 function onInsertBlockingPrompt(text) {
   const sb = selectedSb.value
   if (!sb || !text) return
-  const cur = (sb.video_prompt || sb.videoPrompt || '').trim()
-  const next = cur ? `${cur}
-${text}` : text
+  const next = insertBlockingIntoVideoPrompt(sb.video_prompt || sb.videoPrompt || '', text)
   updateField(sb, 'video_prompt', next)
-  toast.success(locale.value.startsWith('zh') ? '已将机位与站位描述写入提示词' : 'Inserted blocking text into prompt')
+  toast.success(locale.value.startsWith('zh') ? '已将机位与站位写入视频提示词顶部' : 'Inserted blocking text into prompt')
 }
 
 function getShotReferenceImages(sb) {

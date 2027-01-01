@@ -281,7 +281,7 @@ const generatedSummary = computed(() => {
 
   const preset = LIGHTING_PRESETS.find(p => p.id === lightingId.value)
   const sceneTag = props.sceneName ? `@${props.sceneName}，` : ''
-  return `${sceneTag}机位位于${camSide}（${focalMm.value}mm，${heightLabel.value}）；主光来自${lightSide}；${actorDescs.join('，')}。${preset ? preset.clause : ''}`
+  return `${sceneTag}机位位于${camSide}（${focalMm.value}mm，${heightLabel.value}）；主光来自${lightSide}；${actorDescs.join('，')}。以上仅定空间与180°轴线关系，首帧直接呈现实拍画面不复刻示意图。${preset ? preset.clause : ''}`
 })
 
 let dragging: { kind: 'actor' | 'camera' | 'light'; idx: number; moved: boolean } | null = null
