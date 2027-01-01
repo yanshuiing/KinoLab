@@ -123,3 +123,18 @@ test('cross-shot continuity detects prop grip conflict and unanchored roll/stow'
   })
   assert.equal(safeRes.dimensions.find(d => d.key === 'continuity')!.status, 'pass')
 })
+
+test('physics checks flag slow pacing dead-air and standalone snap actions (anti-slow-motion)', () => {
+  const slowPrompt = '出场人物：@图片2沈昭宁；场景：@图片1沈府喜堂。\n严禁字幕。\n5-7秒：85mm特写，她抬掌打翻@图片3黑陶药碗，黑汁泼出。'
+  const r1 = auditVideoPrompt(slowPrompt, 10)
+  const ph1 = r1.dimensions.find(d => d.key === 'physics')!
+  assert.equal(ph1.status, 'warn')
+  const m1 = ph1.messages.join(' ')
+  assert.match(m1, /无台词镜头长达 10s/)
+  assert.match(m1, /慢动作/)
+
+  // Tight realtime action passes cleanly
+  const fastPrompt = '出场人物：@图片2沈昭宁；场景：@图片1沈府喜堂。\n严禁字幕。常速实时速度，严禁慢动作。\n0-4秒：沈昭宁开口：「让一步？父亲要侯府的门路，拿自己的名字去换。」\n4-5秒：常速实时，她抬掌打翻黑陶碗瞬间坠地碎成三块。'
+  const r2 = auditVideoPrompt(fastPrompt, 5)
+  assert.equal(r2.dimensions.find(d => d.key === 'physics')!.status, 'pass')
+})

@@ -215,11 +215,31 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
     if (speechRate > 6.5) {
       pMsgs.push(`语速过快：约 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s），建议拉长时长或拆镜。`)
       pStatus = 'fail'
-    } else if (speechRate > 5.0) {
+    } else if (speechRate > 5.2) {
       pMsgs.push(`语速偏紧：约 ${speechRate} 字/秒（正常建议 4–5 字/秒），急促争执外易抢拍。`)
       if (pStatus === 'pass') pStatus = 'warn'
+    } else if (dialogueChars === 0 && duration >= 7 && !/打斗|追逐|搏斗|逃跑|厮杀|爆破|高燃|决斗|交手/.test(raw)) {
+      pMsgs.push(`无台词镜头长达 ${duration}s，节奏偏慢易水；建议压至 2–5s 或并入相邻对白镜。`)
+      if (pStatus === 'pass') pStatus = 'warn'
+    } else if (dialogueChars > 0 && speechRate < 2.0 && duration >= 10) {
+      pMsgs.push(`语速偏慢：约 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s），空转时间过长，建议收紧时长或提高信息密度。`)
+      if (pStatus === 'pass') pStatus = 'warn'
     }
-    if (!pMsgs.length) pMsgs.push(`参考引用齐全，语速 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s）合理。`)
+
+    // Anti-slow-motion check: crisp physical impacts given >= 2s standalone segment without realtime/slow-mo note
+    const SNAP_ACTION_RE = /打翻|摔碎|摔碗|坠地|砸碎|扇耳光|抽耳光|拍案|踹门|扑地|滚落|裂成/
+    for (const seg of segLines) {
+      const tm = seg.match(/^(\d+(?:\.\d+)?)\s*[-–~—]\s*(\d+(?:\.\d+)?)\s*秒/)
+      if (!tm) continue
+      const segDur = Number(tm[2]) - Number(tm[1])
+      if (segDur >= 2.0 && SNAP_ACTION_RE.test(seg) && !/慢动作|升格|常速|实时|瞬间|0\.\d\s*秒|1\s*秒内|干脆/.test(seg)) {
+        const hit = (seg.match(SNAP_ACTION_RE) || ['瞬发动作'])[0]
+        pMsgs.push(`瞬发动作「${hit}」独占 ${segDur.toFixed(1)}s 且未标注常速，易被 AI 拉成慢动作；建议压到 0.5–1.0s 并写「常速实时，严禁慢动作」。`)
+        if (pStatus === 'pass') pStatus = 'warn'
+        break
+      }
+    }
+    if (!pMsgs.length) pMsgs.push(`参考引用齐全，语速 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s）合理，无慢动作注水隐患。`)
   }
 
   // Dimension 4: De-labeled acting
