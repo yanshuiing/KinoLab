@@ -138,3 +138,19 @@ test('physics checks flag slow pacing dead-air and standalone snap actions (anti
   const r2 = auditVideoPrompt(fastPrompt, 5)
   assert.equal(r2.dimensions.find(d => d.key === 'physics')!.status, 'pass')
 })
+
+test('Hellgrid checks flag dead-eye close-ups and context leakage tokens', () => {
+  const bad = '出场人物：@图片2沈昭宁；场景：@图片1沈府喜堂。\n严禁字幕。\n0-4秒：65mm近景（下沿切锁骨），同上，沈昭宁坐在桌边说话。'
+  const r = auditVideoPrompt(bad, 4)
+  const perf = r.dimensions.find(d => d.key === 'performance')!
+  const safe = r.dimensions.find(d => d.key === 'safety')!
+  assert.equal(perf.status, 'warn')
+  assert.match(perf.messages.join(' '), /死鱼眼|眼神生命力/)
+  assert.equal(safe.status, 'warn')
+  assert.match(safe.messages.join(' '), /上下文泄漏词.*同上/)
+
+  const good = '出场人物：@图片2沈昭宁；场景：@图片1沈府喜堂。\n严禁字幕。\n0-4秒：65mm近景（下沿切锁骨），画右@图片2沈昭宁目光先扫向桌面再抬眼锁住画左，指节泛白，开口：「说。」'
+  const rg = auditVideoPrompt(good, 4)
+  assert.equal(rg.dimensions.find(d => d.key === 'performance')!.status, 'pass')
+  assert.equal(rg.dimensions.find(d => d.key === 'safety')!.status, 'pass')
+})

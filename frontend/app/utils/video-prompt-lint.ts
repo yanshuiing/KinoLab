@@ -249,9 +249,14 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
   if (hitLabels.length) {
     actMsgs.push(`发现空洞情绪/心理词：${hitLabels.join('、')}。建议改写为「眼神先行 → 呼吸重心 → 手部微动作 → 停顿」。`)
     actStatus = 'warn'
-  } else {
-    actMsgs.push('未检出抽象情绪标签，表演描述偏可视化。')
   }
+  const hasCloseUp = /近景|特写/.test(raw) && /出场人物|@/.test(raw)
+  const hasMicroLife = /眼神|目光|眨眼|瞳|眼皮|眼眸|眼底|呼吸|胸口起伏|唇|指节|喉结|肩|眉|睫毛|鼻息|手掌|指甲/.test(raw)
+  if (hasCloseUp && !hasMicroLife) {
+    actMsgs.push('含近景/特写但缺少眼神生命力或微生理反应（眨眼/目光靶点/呼吸/指节），易出现「AI 死鱼眼」。')
+    if (actStatus === 'pass') actStatus = 'warn'
+  }
+  if (!actMsgs.length) actMsgs.push('未检出抽象情绪标签，表演与眼神微动作清晰。')
 
   // Dimension 5: AI fatal traps (zero-subtitle & duplicate quoted dialogue in negative tail)
   const sMsgs: string[] = []
@@ -277,7 +282,12 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
     sMsgs.push(`引号台词内混入 @图片N 参考标记（「${dialogueWithRef.slice(0, 24)}」），会导致口播/字幕错乱，请移回画面描写句。`)
     sStatus = 'fail'
   }
-  if (!sMsgs.length) sMsgs.push('信息头、零字幕铁律与负面区规范全部达标。')
+  const leakMatch = raw.match(/同上|见上镜|如前所述|上一场|延续上一段|\bS0[1-9]\b/)
+  if (leakMatch) {
+    sMsgs.push(`含跨镜上下文泄漏词「${leakMatch[0]}」，视频模型不理解跨文档引用，请改写为本镜直接可见状态。`)
+    if (sStatus === 'pass') sStatus = 'warn'
+  }
+  if (!sMsgs.length) sMsgs.push('信息头、零字幕铁律、密封隔离与负面区规范全部达标。')
 
   const dimensions: AuditDimension[] = [
     { key: 'grammar', title: '切镜语法', status: gStatus, messages: gMsgs },
