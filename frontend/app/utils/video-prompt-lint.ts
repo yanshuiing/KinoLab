@@ -1,0 +1,237 @@
+export type AuditStatus = 'pass' | 'warn' | 'fail'
+
+export interface AuditDimension {
+  key: 'grammar' | 'lighting' | 'physics' | 'performance' | 'safety'
+  title: string
+  status: AuditStatus
+  messages: string[]
+}
+
+export interface VideoPromptAuditResult {
+  dimensions: AuditDimension[]
+  passCount: number
+  totalCount: number
+  warnCount: number
+  failCount: number
+  dialogueChars: number
+  speechRate: number
+  duration: number
+  hasNoSubtitleLine: boolean
+  hasHeader: boolean
+  hasAxisCue: boolean
+  hasRestrainedLighting: boolean
+}
+
+export interface LightingPreset {
+  id: 'natural' | 'restrained' | 'lowkey'
+  label: string
+  shortHint: string
+  clause: string
+}
+
+export const LIGHTING_PRESETS: LightingPreset[] = [
+  {
+    id: 'natural',
+    label: '自然融合',
+    shortHint: '吃进环境光',
+    clause: '人物受光与环境色温、暗部黑位及接地影自然融合，不额外加棚拍硬光，避免抠图贴纸感。',
+  },
+  {
+    id: 'restrained',
+    label: '克制留暗',
+    shortHint: '身体不全打亮',
+    clause: '人物身体不全部打亮，仅由现有主光勾亮受光侧面部、鼻梁与肩缘，身体其余部分及背光侧顺环境自然落入柔和暗部，保留真实立体阴影层次。',
+  },
+  {
+    id: 'lowkey',
+    label: '低照度悬疑',
+    shortHint: '半明半暗',
+    clause: '低照度实拍光比，单一实用光源从侧方照亮人物半边脸与局部轮廓，身体下部与背景大面积隐入深暗阴影，曝光锁定不自动提亮。',
+  },
+]
+
+const NO_SUBTITLE_LINE = '严禁字幕、纯人声口播、画面底部空白。'
+
+const EMOTION_LABEL_RE = /(很生气|非常生气|很愤怒|很惊讶|一脸震惊|非常震惊|很伤心|很难过|很温柔|很开心|很高兴|很紧张|很害怕|百感交集|心中暗想|内心深处|若有所思|莫名的寒意|气氛微妙|空气凝固)/g
+
+export function countQuotedDialogueChars(text: string): number {
+  const matches = [...(text || '').matchAll(/「([^」]+)」/g)]
+  return matches
+    .map(m => m[1] || '')
+    .join('')
+    .replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+    .length
+}
+
+export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmosphere = ''): VideoPromptAuditResult {
+  const raw = (videoPrompt || '').replace(/\r\n/g, '\n').trim()
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean)
+  const combined = `${raw}\n${atmosphere || ''}`
+  const duration = Math.max(1, Number(durationSec) || 10)
+  const dialogueChars = countQuotedDialogueChars(raw)
+  const speechRate = Number((dialogueChars / duration).toFixed(2))
+
+  const hasHeader = /^出场人物[：:]|^场景[：:]/.test(lines[0] || '') || (lines[0] || '').includes('@')
+  const hasNoSubtitleLine = /严禁字幕|禁止字幕|无字幕/.test(lines.slice(0, 3).join(' '))
+  const hasAxisCue = /画左|画右|面向画|看画左|看画右|轴线/.test(raw)
+  const hasRestrainedLighting = /不全部打亮|顺环境自然落入.*暗部|半明半暗|大面积.*阴影|不额外加棚拍硬光/.test(combined)
+
+  // Dimension 1: Cut grammar & framing gradient
+  const gMsgs: string[] = []
+  let gStatus: AuditStatus = 'pass'
+  const segLines = lines.filter(l => /^\d+(?:\.\d+)?\s*[-–~—]\s*\d+(?:\.\d+)?\s*秒/.test(l))
+  const extractScale = (l: string): string => {
+    if (/大特写|特写/.test(l)) return '特写'
+    if (/中近景/.test(l)) return '中近景'
+    if (/近景/.test(l)) return '近景'
+    if (/双人中景|中景/.test(l)) return '中景'
+    if (/中全景|全景|远景/.test(l)) return '全景'
+    return ''
+  }
+  for (let i = 1; i < segLines.length; i++) {
+    const prev = extractScale(segLines[i - 1]!)
+    const cur = extractScale(segLines[i]!)
+    if (prev && cur && prev === cur && /切到|切回|切至/.test(segLines[i]!)) {
+      gMsgs.push(`相邻切换疑似同景别（「${prev}」接「${cur}」），建议拉开景别或角度反差。`)
+      gStatus = 'warn'
+      break
+    }
+  }
+  if (/近景|中近景/.test(raw) && !/下沿切|锁骨|胸口|肩部|裁切/.test(raw)) {
+    gMsgs.push('含近景但未明确人体裁切下沿（如「下沿切在胸口/锁骨」），易被模型自动拉远成中全景。')
+    gStatus = 'warn'
+  }
+  if (!hasAxisCue && (raw.match(/@/g) || []).length >= 2) {
+    gMsgs.push('未标注「画左 / 画右 / 看画左 / 看画右」轴线方向，多镜易越轴跳反。')
+    gStatus = 'warn'
+  }
+  if (!gMsgs.length) gMsgs.push('景别梯度、裁切锚点与轴线方向清晰。')
+
+  // Dimension 2: Lighting & environment integration
+  const lMsgs: string[] = []
+  let lStatus: AuditStatus = 'pass'
+  if (/暮色|阴天|黄昏|夜景|黑夜|深夜/.test(combined) && /硬伦勃朗|棚拍硬光|强闪光/.test(combined)) {
+    lMsgs.push('自然暗调场景中出现硬棚拍光词，易造成人物「抠图贴纸感」。')
+    lStatus = 'fail'
+  }
+  if (/8K|极致锐利|纯净实拍/.test(combined) && /胶片颗粒|柔焦|Black Pro-Mist|Pro-Mist/i.test(combined)) {
+    lMsgs.push('同时出现「8K 纯净锐利」与「胶片颗粒/柔焦」词，成像取向自相矛盾。')
+    lStatus = lStatus === 'fail' ? 'fail' : 'warn'
+  }
+  if (/浮尘|发光粒子/.test(combined) && !/光束|急刹|风|脚|挥|掀|门帘|落地|太阳|夕阳|台灯/.test(combined)) {
+    lMsgs.push('出现浮尘/粒子但缺少物理触发源，易演变成全屏发光噪点。')
+    lStatus = lStatus === 'fail' ? 'fail' : 'warn'
+  }
+  if (!hasRestrainedLighting) {
+    lMsgs.push('未显式指定「身体不全打亮 / 克制暗部」取向，可在上方一键点选布光预设。')
+    if (lStatus === 'pass') lStatus = 'warn'
+  }
+  if (!lMsgs.length) lMsgs.push('光影融合与成像取向一致，已包含克制留暗指引。')
+
+  // Dimension 3: Physics, refs & speech rate
+  const pMsgs: string[] = []
+  let pStatus: AuditStatus = 'pass'
+  if (!raw) {
+    pMsgs.push('提示词为空，请先点击「AI 生成」或手工编写。')
+    pStatus = 'fail'
+  } else {
+    if (!/@/.test(raw)) {
+      pMsgs.push('未包含 @场景名 / @角色名 引用，生成时无法自动挂接参考素材图。')
+      pStatus = 'fail'
+    }
+    if (speechRate > 6.5) {
+      pMsgs.push(`语速过快：约 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s），建议拉长时长或拆镜。`)
+      pStatus = 'fail'
+    } else if (speechRate > 5.0) {
+      pMsgs.push(`语速偏紧：约 ${speechRate} 字/秒（正常建议 4–5 字/秒），急促争执外易抢拍。`)
+      if (pStatus === 'pass') pStatus = 'warn'
+    }
+    if (!pMsgs.length) pMsgs.push(`参考引用齐全，语速 ${speechRate} 字/秒（${dialogueChars} 字 / ${duration}s）合理。`)
+  }
+
+  // Dimension 4: De-labeled acting
+  const actMsgs: string[] = []
+  let actStatus: AuditStatus = 'pass'
+  const hitLabels = Array.from(new Set(raw.match(EMOTION_LABEL_RE) || []))
+  if (hitLabels.length) {
+    actMsgs.push(`发现空洞情绪/心理词：${hitLabels.join('、')}。建议改写为「眼神先行 → 呼吸重心 → 手部微动作 → 停顿」。`)
+    actStatus = 'warn'
+  } else {
+    actMsgs.push('未检出抽象情绪标签，表演描述偏可视化。')
+  }
+
+  // Dimension 5: AI fatal traps (zero-subtitle & duplicate quoted dialogue in negative tail)
+  const sMsgs: string[] = []
+  let sStatus: AuditStatus = 'pass'
+  if (!hasHeader) {
+    sMsgs.push('第 1 行缺少「出场人物：@…；场景：@…。」信息头。')
+    sStatus = 'warn'
+  }
+  if (!hasNoSubtitleLine) {
+    sMsgs.push('开头缺少「严禁字幕、纯人声口播、画面底部空白」高权重约束（可点击一键补齐）。')
+    sStatus = 'fail'
+  }
+  const negIdx = raw.search(/(?:负面|避免|禁止|全场声音与负面控制)[：:｜|]/i)
+  if (negIdx >= 0) {
+    const tail = raw.slice(negIdx)
+    if (/[「“"][^」”"]{4,}[」”"]/.test(tail)) {
+      sMsgs.push('结尾负面控制区再次复述带引号完整台词，可能诱发 AI 视频模型自动打字幕。')
+      sStatus = 'fail'
+    }
+  }
+  if (!sMsgs.length) sMsgs.push('信息头、零字幕铁律与负面区规范全部达标。')
+
+  const dimensions: AuditDimension[] = [
+    { key: 'grammar', title: '切镜语法', status: gStatus, messages: gMsgs },
+    { key: 'lighting', title: '光影融合', status: lStatus, messages: lMsgs },
+    { key: 'physics', title: '物理与语速', status: pStatus, messages: pMsgs },
+    { key: 'performance', title: '表演去标签', status: actStatus, messages: actMsgs },
+    { key: 'safety', title: 'AI 防雷', status: sStatus, messages: sMsgs },
+  ]
+  const passCount = dimensions.filter(d => d.status === 'pass').length
+  const warnCount = dimensions.filter(d => d.status === 'warn').length
+  const failCount = dimensions.filter(d => d.status === 'fail').length
+
+  return {
+    dimensions,
+    passCount,
+    totalCount: dimensions.length,
+    warnCount,
+    failCount,
+    dialogueChars,
+    speechRate,
+    duration,
+    hasNoSubtitleLine,
+    hasHeader,
+    hasAxisCue,
+    hasRestrainedLighting,
+  }
+}
+
+/** Insert zero-subtitle rule right after the line-1 @ header (or at line 1 if no header yet) */
+export function ensureNoSubtitleLine(videoPrompt: string): string {
+  const raw = (videoPrompt || '').replace(/\r\n/g, '\n').trim()
+  if (!raw) return NO_SUBTITLE_LINE
+  const lines = raw.split('\n')
+  if (/严禁字幕|禁止字幕|无字幕/.test(lines.slice(0, 3).join(' '))) return raw
+  if (/^出场人物[：:]|^场景[：:]/.test(lines[0]!.trim())) {
+    lines.splice(1, 0, NO_SUBTITLE_LINE)
+    return lines.join('\n')
+  }
+  return `${NO_SUBTITLE_LINE}\n${raw}`
+}
+
+/** Replace any previous lighting preset clause in atmosphere cleanly, or append the selected one */
+export function applyLightingPresetToAtmosphere(atmosphere: string, presetId: LightingPreset['id']): string {
+  const preset = LIGHTING_PRESETS.find(p => p.id === presetId)
+  if (!preset) return atmosphere
+  let text = (atmosphere || '').trim()
+  for (const p of LIGHTING_PRESETS) {
+    if (text.includes(p.clause)) {
+      text = text.replace(p.clause, '').replace(/[；;，,\s]{2,}/g, '；').replace(/^[；;，,\s]+|[；;，,\s]+$/g, '')
+    }
+  }
+  if (!text) return preset.clause
+  const sep = /[。；;]$/.test(text) ? '' : '；'
+  return `${text}${sep}${preset.clause}`
+}

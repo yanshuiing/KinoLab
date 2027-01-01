@@ -679,16 +679,34 @@
                         {{ locale.startsWith('zh') ? '@ 形象 · # 音色' : '@ Asset · # Voice' }}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      :disabled="videoPromptGeneratingIds.includes(selectedSb?.id) || videoPromptBatch.running"
-                      @click="genVideoPrompt(selectedSb)"
-                    >
-                      <Loader2 v-if="videoPromptGeneratingIds.includes(selectedSb?.id)" :size="11" class="animate-spin" />
-                      {{ (selectedSb.video_prompt || selectedSb.videoPrompt) ? t('episode.sb.regenPrompt') : t('episode.sb.aiGenerate') }}
-                    </button>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        :title="locale.startsWith('zh') ? '打开白膜机位与站位预演图（拖拽角色/机位/主光）' : 'Open blocking pre-viz pad'"
+                        @click="showBlockingPad = true"
+                      >
+                        {{ locale.startsWith('zh') ? '白膜草图' : 'Blocking' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        :disabled="videoPromptGeneratingIds.includes(selectedSb?.id) || videoPromptBatch.running"
+                        @click="genVideoPrompt(selectedSb)"
+                      >
+                        <Loader2 v-if="videoPromptGeneratingIds.includes(selectedSb?.id)" :size="11" class="animate-spin" />
+                        {{ (selectedSb.video_prompt || selectedSb.videoPrompt) ? t('episode.sb.regenPrompt') : t('episode.sb.aiGenerate') }}
+                      </button>
+                    </div>
                   </header>
+
+                  <VideoPromptAuditBar
+                    :video-prompt="selectedSb.video_prompt || selectedSb.videoPrompt || ''"
+                    :atmosphere="selectedSb.atmosphere || ''"
+                    :duration="Number(selectedSb.duration || 10)"
+                    @fix-no-subtitle="onFixNoSubtitle(selectedSb)"
+                    @apply-lighting="id => onApplyLightingPreset(selectedSb, id)"
+                  />
 
                   <div
                     :class="['nle-inspector-pane nle-prompt-pane', { 'is-drag-over': isPromptDragOver }]"
@@ -1187,6 +1205,13 @@
         @diagnostics="copyTaskDiagnostics"
       />
 
+      <BlockingPadModal
+        :open="showBlockingPad"
+        :character-names="blockingCharacterNames"
+        :scene-name="blockingSceneName"
+        @close="showBlockingPad = false"
+        @insert-prompt="onInsertBlockingPrompt"
+      />
       <EpisodeAssetDetailModal
         :asset-detail="assetDetail"
         :asset-detail-draft="assetDetailDraft"
@@ -1431,6 +1456,9 @@ import EpisodeAssetDetailModal from '~/components/episode/EpisodeAssetDetailModa
 import EpisodeDialogs from '~/components/episode/EpisodeDialogs.vue'
 import EpisodeRefPickerModal from '~/components/episode/EpisodeRefPickerModal.vue'
 import ShotTakesPanel from '~/components/episode/ShotTakesPanel.vue'
+import VideoPromptAuditBar from '~/components/episode/VideoPromptAuditBar.vue'
+import BlockingPadModal from '~/components/episode/BlockingPadModal.vue'
+import { applyLightingPresetToAtmosphere, ensureNoSubtitleLine } from '~/utils/video-prompt-lint'
 
 definePageMeta({ layout: 'studio' })
 
@@ -3768,6 +3796,37 @@ async function clearFirstFrame(sb) {
   } catch (e) {
     toastError(e)
   }
+}
+
+const showBlockingPad = ref(false)
+const blockingCharacterNames = computed(() => {
+  if (!selectedSb.value) return []
+  return getStoryboardCharacters(selectedSb.value).map(c => c.name).filter(Boolean)
+})
+const blockingSceneName = computed(() => {
+  const sc = selectedSb.value ? getStoryboardScene(selectedSb.value) : null
+  return sc?.location || ''
+})
+function onFixNoSubtitle(sb) {
+  if (!sb) return
+  const next = ensureNoSubtitleLine(sb.video_prompt || sb.videoPrompt || '')
+  updateField(sb, 'video_prompt', next)
+  toast.success(locale.value.startsWith('zh') ? '已补入零字幕高权重约束' : 'Added no-subtitle directive')
+}
+function onApplyLightingPreset(sb, presetId) {
+  if (!sb) return
+  const next = applyLightingPresetToAtmosphere(sb.atmosphere || '', presetId)
+  updateField(sb, 'atmosphere', next)
+  toast.success(locale.value.startsWith('zh') ? '已更新本镜布光取向' : 'Updated lighting preset')
+}
+function onInsertBlockingPrompt(text) {
+  const sb = selectedSb.value
+  if (!sb || !text) return
+  const cur = (sb.video_prompt || sb.videoPrompt || '').trim()
+  const next = cur ? `${cur}
+${text}` : text
+  updateField(sb, 'video_prompt', next)
+  toast.success(locale.value.startsWith('zh') ? '已将机位与站位描述写入提示词' : 'Inserted blocking text into prompt')
 }
 
 function getShotReferenceImages(sb) {
