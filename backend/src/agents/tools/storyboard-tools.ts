@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { db, getInsertId, schema } from '../../db/index.js'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { now } from '../../utils/response.js'
-import { logTaskProgress, logTaskSuccess } from '../../utils/task-logger.js'
+import { logTaskProgress, logTaskSuccess, logTaskWarn } from '../../utils/task-logger.js'
 import { getDramaId, getEpisodeId } from '../context.js'
 import { resolveVoiceMentions } from '../../services/character-voice-references.js'
 import { captureStoryboardsSnapshot } from '../../services/snapshots.js'
@@ -359,6 +359,48 @@ const storyboardFields = z.object({
   prop_ids: z.array(z.number()).optional(),
 })
 
+const QUOTED_DIALOGUE_RE = /「([^」]+)」|“([^”]+)”/g
+const SFX_ONLY_RE = /^(?:啪|咔哒|咚|噗|啊|嗯|哦|哐|叮|砰)+$/
+
+function extractDialogueLines(text: string): string[] {
+  const out: string[] = []
+  for (const m of (text || '').matchAll(QUOTED_DIALOGUE_RE)) {
+    const raw = (m[1] ?? m[2] ?? '').trim()
+    const normalized = raw.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+    if (normalized.length >= 2 && !SFX_ONLY_RE.test(normalized)) {
+      out.push(raw)
+    }
+  }
+  return out
+}
+
+/** 检查模型拆镜常见疏漏：description 中有引号台词但 video_prompt 漏写，或漏填 atmosphere */
+export function inspectStoryboardBatchHabits(
+  items: Array<{ shot_number: number; description?: string; video_prompt?: string; atmosphere?: string }>,
+): string[] {
+  const warnings: string[] = []
+  for (const item of items) {
+    const desc = (item.description || '').trim()
+    const vp = (item.video_prompt || '').trim()
+    const atmo = (item.atmosphere || '').trim()
+    if ((desc || vp) && !atmo) {
+      warnings.push(`分镜 #${item.shot_number} 缺少 atmosphere（氛围/光线/色调）`)
+    }
+    if (desc && vp) {
+      const descLines = extractDialogueLines(desc)
+      const vpNorm = vp.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+      const missing = descLines.filter((line) => {
+        const lineNorm = line.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+        return lineNorm.length >= 2 && !vpNorm.includes(lineNorm)
+      })
+      if (missing.length) {
+        warnings.push(`分镜 #${item.shot_number} 的 video_prompt 漏掉了 description 中的台词：${missing.map(d => `「${d}」`).join('、')}`)
+      }
+    }
+  }
+  return warnings
+}
+
 const saveStoryboards = createTool({
   id: 'save_storyboards',
   description: 'Save storyboards for this episode. Call in small batches of at most 4 storyboards (to avoid long single-call latency and gateway timeouts): the first batch must set replace_existing: true (clears all old storyboards for the episode, then writes), every following batch omits replace_existing (appends). Rows are upserted by shot_number, so overlapping batches and retries never create duplicates. Omit optional unused fields (image_prompt, bgm_prompt, sound_effect, result) unless explicitly requested.',
@@ -451,12 +493,27 @@ const saveStoryboards = createTool({
       .set({ duration: Math.ceil(totalDuration / 60), updatedAt: ts })
       .where(eq(schema.episodes.id, episodeId))
 
+    const habitWarnings = inspectStoryboardBatchHabits(storyboards)
+    if (habitWarnings.length) {
+      logTaskWarn('StoryboardTool', 'save-habit-warnings', {
+        episodeId,
+        count: habitWarnings.length,
+        warnings: habitWarnings,
+      })
+    }
     logTaskSuccess('StoryboardTool', 'save-complete', {
       episodeId,
       count: storyboards.length,
       totalDuration,
     })
-    return { message: `Saved ${storyboards.length} storyboards`, count: storyboards.length, total_duration: totalDuration }
+    return {
+      message: habitWarnings.length
+        ? `Saved ${storyboards.length} storyboards (with ${habitWarnings.length} warnings — please call update_storyboard to fix missing fields/dialogue)`
+        : `Saved ${storyboards.length} storyboards`,
+      count: storyboards.length,
+      total_duration: totalDuration,
+      ...(habitWarnings.length ? { warnings: habitWarnings } : {}),
+    }
   },
 })
 

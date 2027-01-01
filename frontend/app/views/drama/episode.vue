@@ -1572,7 +1572,7 @@ import ShotTakesPanel from '~/components/episode/ShotTakesPanel.vue'
 import VideoPromptAuditBar from '~/components/episode/VideoPromptAuditBar.vue'
 import BlockingPadModal from '~/components/episode/BlockingPadModal.vue'
 import { applyLightingPresetToVideoPrompt, ensureNoSubtitleLine, insertBlockingIntoVideoPrompt } from '~/utils/video-prompt-lint'
-import { evaluatePrevFrameChain, isFirstFrameStale, isLastFrameStale, resolveHeadTailPlan } from '~/utils/frame-chain'
+import { classifyPipelineError, evaluatePrevFrameChain, isFirstFrameStale, isLastFrameStale, resolveHeadTailPlan } from '~/utils/frame-chain'
 
 definePageMeta({ layout: 'studio' })
 
@@ -2360,7 +2360,7 @@ function latestVideoTask(id) {
 const recoverableVideoCount = computed(() => sbs.value.filter(sb => canRecoverVideo(sb.id)).length)
 function canRecoverVideo(id) {
   const task = latestVideoTask(id)
-  return !!task && task.status === 'failed' && task.error_code !== 'generation_failed'
+  return !!task && task.status === 'failed' && !['generation_failed', 'quota_exhausted'].includes(task.error_code)
     && !!(task.task_id || task.result_url)
 }
 function videoAwaitingDelivery(sb) {
@@ -2808,7 +2808,14 @@ async function runSerialVideoPipeline(rawTargets) {
 
       // Automatically ensure both head (prev tail) and tail (next head) frames are fresh when chained
       videoPipelineState.value.statusText = `${completedCount}/${orderedTargets.length} 镜${shotNum} 校对首尾帧…`
-      await ensureFreshHeadTailFrames(sb, provider)
+      try {
+        await ensureFreshHeadTailFrames(sb, provider, { strict: true })
+      } catch (chainErr) {
+        const chainMsg = chainErr?.message || '上一镜尾帧承接失败，已止损暂停'
+        failedVideoMessages.value = { ...failedVideoMessages.value, [sb.id]: chainMsg }
+        failedShot = { shotNum, reason: chainMsg }
+        break
+      }
 
       let shotOk = false
       for (let attempt = 0; attempt <= cooldownWaits.length; attempt++) {
@@ -2844,12 +2851,17 @@ async function runSerialVideoPipeline(rawTargets) {
           const genId = generation?.id
           let done = false
           let errMsg = ''
+          let errCode = ''
           for (let p = 0; p < 120; p++) {
             await sleep(4000)
             if (genId) {
               const res = await taskAPI.get(genId)
               if (res?.status === 'completed') { done = true; break }
-              if (res?.status === 'failed') { errMsg = res?.error_msg || res?.errorMsg || t('episode.vid.genFailed'); break }
+              if (res?.status === 'failed') {
+                errMsg = res?.error_msg || res?.errorMsg || t('episode.vid.genFailed')
+                errCode = res?.error_code || res?.errorCode || ''
+                break
+              }
             } else {
               await refresh()
               const fresh = sbs.value.find(item => item.id === sb.id)
@@ -2864,8 +2876,16 @@ async function runSerialVideoPipeline(rawTargets) {
             shotOk = true
             break
           }
-          const isCooling = /429|cooling|冷却|间隔/i.test(errMsg)
-          if (isCooling && attempt < cooldownWaits.length && !videoPipelineState.value.stopRequested) {
+          const errKind = classifyPipelineError(errCode, errMsg)
+          if (errKind === 'quota_exhausted') {
+            const quotaMsg = locale.value.startsWith('zh')
+              ? `视频额度已耗尽，流水线已立即止损：${errMsg || 'quota_exhausted'}`
+              : `Video quota exhausted, pipeline stopped: ${errMsg || 'quota_exhausted'}`
+            failedVideoMessages.value = { ...failedVideoMessages.value, [sb.id]: quotaMsg }
+            failedShot = { shotNum, reason: quotaMsg }
+            break
+          }
+          if (errKind === 'cooling' && attempt < cooldownWaits.length && !videoPipelineState.value.stopRequested) {
             const waitSec = cooldownWaits[attempt]
             videoPipelineState.value.statusText = `镜${shotNum} 冷却中，${waitSec}s后重试…`
             await sleep(waitSec * 1000)
@@ -2877,8 +2897,16 @@ async function runSerialVideoPipeline(rawTargets) {
         } catch (e) {
           pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== sb.id)
           const errMsg = e?.message || t('episode.vid.genFailed')
-          const isCooling = /429|cooling|冷却|间隔/i.test(errMsg)
-          if (isCooling && attempt < cooldownWaits.length && !videoPipelineState.value.stopRequested) {
+          const errKind = classifyPipelineError(e?.error_code || e?.code, errMsg)
+          if (errKind === 'quota_exhausted') {
+            const quotaMsg = locale.value.startsWith('zh')
+              ? `视频额度已耗尽，流水线已立即止损：${errMsg}`
+              : `Video quota exhausted, pipeline stopped: ${errMsg}`
+            failedVideoMessages.value = { ...failedVideoMessages.value, [sb.id]: quotaMsg }
+            failedShot = { shotNum, reason: quotaMsg }
+            break
+          }
+          if (errKind === 'cooling' && attempt < cooldownWaits.length && !videoPipelineState.value.stopRequested) {
             const waitSec = cooldownWaits[attempt]
             videoPipelineState.value.statusText = `镜${shotNum} 冷却中，${waitSec}s后重试…`
             await sleep(waitSec * 1000)
@@ -3080,7 +3108,7 @@ const genTaskRows = computed(() => {
     errorCode: t.error_code || '',
     errorMsg: t.error_msg || '',
     storyboardId: t.storyboard_id,
-    recoverable: t.type === 'video' && t.error_code !== 'generation_failed' && !!(t.task_id || t.result_url),
+    recoverable: t.type === 'video' && !['generation_failed', 'quota_exhausted'].includes(t.error_code) && !!(t.task_id || t.result_url),
     previewUrl: t.local_path || t.result_url || '',
     prompt: t.prompt || '',
     cost: t.cost || null,
@@ -4185,7 +4213,7 @@ function notifyStaleNeighbors(storyboardId) {
     toast.warning(`分镜 ${curNum} 已更新：${notes.join('、')}，重生成或点「承接」即可同步最新帧。`, { duration: 7500 })
   }
 }
-async function ensureFreshHeadTailFrames(sb, provider) {
+async function ensureFreshHeadTailFrames(sb, provider, opts = {}) {
   if (!sb?.id || /aliyun/i.test(String(provider || ''))) return
   const ordered = [...sbs.value].sort((a, b) => Number(a.storyboard_number ?? a.storyboardNumber ?? 0) - Number(b.storyboard_number ?? b.storyboardNumber ?? 0))
   const idx = ordered.findIndex(item => item.id === sb.id)
@@ -4198,14 +4226,24 @@ async function ensureFreshHeadTailFrames(sb, provider) {
       const r = await storyboardAPI.usePrevLastFrame(sb.id)
       sb.first_frame_image = r.first_frame_image
       sb.firstFrameImage = r.first_frame_image
-    } catch (e) { console.warn('refresh prev tail failed', sb.id, e) }
+    } catch (e) {
+      console.warn('refresh prev tail failed', sb.id, e)
+      if (opts.strict) {
+        throw new Error(`上一镜尾帧承接失败：${e?.message || '上一镜视频尚未生成或不可用'}`)
+      }
+    }
   }
   if (plan.needNextHead) {
     try {
       const r = await storyboardAPI.useNextFirstFrame(sb.id)
       sb.last_frame_image = r.last_frame_image
       sb.lastFrameImage = r.last_frame_image
-    } catch (e) { console.warn('refresh next head failed', sb.id, e) }
+    } catch (e) {
+      console.warn('refresh next head failed', sb.id, e)
+      if (opts.strict) {
+        throw new Error(`下一镜首帧承接失败：${e?.message || '下一镜视频不可用'}`)
+      }
+    }
   }
 }
 

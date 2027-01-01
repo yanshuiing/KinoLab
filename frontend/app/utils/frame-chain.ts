@@ -276,3 +276,23 @@ export function resolveHeadTailPlan(
 
   return { needPrevTail, prevReason, needNextHead, nextReason }
 }
+
+const PIPELINE_QUOTA_RE = /weekly_video_quota|reached your weekly|quota_exceeded|insufficient_quota|billing_hard_limit|近\s*7\s*天.*额度已用完|视频生成额度已用完|额度已用完|额度不足|余额不足/i
+const PIPELINE_COOLING_RE = /(?:^|\D)429(?:\D|$)|all_accounts_cooling|rate_limit_error|cooling|冷却|最小间隔/i
+
+/**
+ * Classify a video generation task error for the serial pipeline:
+ * - 'quota_exhausted': non-recoverable account/weekly quota limit -> abort pipeline immediately without retry
+ * - 'cooling': transient account-pool cooling / 429 -> backoff retry
+ * - 'other': normal error -> stop without cooling retry
+ */
+export function classifyPipelineError(
+  errorCode: string | null | undefined,
+  errorMsg: string | null | undefined,
+): 'quota_exhausted' | 'cooling' | 'other' {
+  const code = String(errorCode || '').trim().toLowerCase()
+  const msg = String(errorMsg || '')
+  if (code === 'quota_exhausted' || PIPELINE_QUOTA_RE.test(msg)) return 'quota_exhausted'
+  if (code === 'rate_limited' || PIPELINE_COOLING_RE.test(msg)) return 'cooling'
+  return 'other'
+}

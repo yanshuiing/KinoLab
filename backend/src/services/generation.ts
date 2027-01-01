@@ -16,6 +16,7 @@ import { downloadFile, fetchImageAsCompressedDataUrl, generateImageThumb, readIm
 import { extractVideoPoster } from '../utils/video-poster.js'
 import { getImageAdapter, getVideoAdapter } from './adapters/registry.js'
 import type { AIConfig } from './adapters/types.js'
+import { classifyUpstreamErrorCode, isQuotaExhaustedError } from './task-error-classifier.js'
 import { calculateFiremuxImageCost, calculateFiremuxVideoCost, isFiremuxBaseUrl, type FiremuxCostResult } from './firemux-pricing.js'
 import { signPublicStaticUrl } from '../middleware/auth.js'
 import { buildChannelKey, defaultConcurrencyLimit, isChannelTaskActive, scheduleChannelTask } from './task-queue.js'
@@ -402,7 +403,14 @@ async function processTask(id: number, config: AIConfig) {
           },
         },
       )
-      if (resp.status !== 429 || attempt === maxSubmitAttempts - 1) break
+      if (resp.status !== 429) break
+      const errBody = await resp.text()
+      if (isQuotaExhaustedError(errBody)) {
+        throw new Error(`API error ${resp.status}: ${errBody}`)
+      }
+      if (attempt === maxSubmitAttempts - 1) {
+        throw new Error(`API error ${resp.status}: ${errBody}`)
+      }
       const retryHeader = Number(resp.headers.get('Retry-After'))
       const waitMs = Number.isFinite(retryHeader) && retryHeader > 0
         ? Math.min(retryHeader * 1000, 30_000)
@@ -467,7 +475,8 @@ async function processTask(id: number, config: AIConfig) {
     const [current] = await db.select().from(schema.sysTask).where(eq(schema.sysTask.id, id))
     const uncertain = current?.type === 'video' && !current.taskId && !current.resultUrl
       && (err instanceof TypeError || /timeout|abort|No task_id|API error 5/i.test(err.message))
-    await failTask(id, safeTaskError(err), uncertain ? 'submission_unknown' : undefined)
+    const errorCode = classifyUpstreamErrorCode(err?.message, uncertain ? 'submission_unknown' : undefined)
+    await failTask(id, safeTaskError(err), errorCode)
   }
 }
 
@@ -555,10 +564,12 @@ async function pollTask(record: SysTaskRecord, config: AIConfig, taskId: string)
         }
       }
       if (pollResp.status === 'failed') {
-        // 上游明确失败（如内容审核拦截）属终态：立即落库，不重试不等待超时
-        const deliveryFailed = /video_transfer_failed/.test(pollResp.error || '')
-        if (deliveryFailed) await db.update(schema.sysTask).set({ stage: 'transferring' }).where(eq(schema.sysTask.id, record.id))
-        await failTask(record.id, pollResp.error || 'Generation failed', deliveryFailed ? 'delivery_failed' : 'generation_failed')
+        // 上游明确失败（如内容审核拦截、额度耗尽）属终态：立即落库，不重试不等待超时
+        const classified = classifyUpstreamErrorCode(pollResp.error || '', 'generation_failed')
+        if (classified === 'delivery_failed') {
+          await db.update(schema.sysTask).set({ stage: 'transferring' }).where(eq(schema.sysTask.id, record.id))
+        }
+        await failTask(record.id, pollResp.error || 'Generation failed', classified)
         return
       }
     } catch (err: any) {
@@ -785,6 +796,7 @@ export async function recoverVideoTask(id: number): Promise<void> {
   if (activeTasks.has(id) || record.status === 'completed') return
   if (!record.resultUrl && !record.taskId) throw new Error('未保存上游任务编号，请先核对上游记录，勿重复生成')
   if (record.errorCode === 'generation_failed') throw new Error('上游已确认生成失败，无法恢复原任务')
+  if (record.errorCode === 'quota_exhausted') throw new Error('上游视频额度已耗尽，请待额度恢复后重新生成')
   // 在任何异步配置读取前获取锁，重复点击不会启动多个下载。
   activeTasks.add(id)
   try {

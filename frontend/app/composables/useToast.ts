@@ -19,6 +19,7 @@ const NETWORK_RE = /failed to fetch|network ?error|load failed|network request f
 const NONJSON_RE = /unexpected token|not valid json|failed to parse/i
 const SERVER5XX_RE = /(^|\D)5\d{2}(\D|$)|internal server error|服务器内部错误/i
 const AUTH_RE = /(^|\D)40[13](\D|$)|unauthorized|forbidden|invalid[\s_-]?api[\s_-]?key|authentication|鉴权/i
+const QUOTA_EXHAUSTED_RE = /weekly_video_quota|reached your weekly|quota_exceeded|insufficient_quota|billing_hard_limit|近\s*7\s*天.*额度已用完|视频生成额度已用完|额度已用完/i
 const RATELIMIT_RE = /(^|\D)429(\D|$)|rate[\s_-]?limit|too many requests|quota|额度不足|insufficient/i
 const TIMEOUT_RE = /timeout|timed out|polling exceeded|超时/i
 const MEDIA_UNREACHABLE_RE = /media url unreachable|url unreachable|failed to download.*(image|media|audio|video)|cannot (access|fetch|download).*(url|media|image)/i
@@ -159,6 +160,14 @@ export function parseErrorDetail(err: unknown, opts?: { fallback?: string }): Pa
       detail: detailText,
       code: displayCode,
       hint: zh ? '请前往「设置 → AI 服务」核对 API Key 与渠道权限。' : 'Verify API Key and provider permissions in Settings.',
+    }
+  }
+  if (QUOTA_EXHAUSTED_RE.test(raw)) {
+    return {
+      summary: zh ? '视频或模型额度已耗尽' : 'Quota exhausted',
+      detail: detailText,
+      code: displayCode || 'quota_exhausted',
+      hint: zh ? '当前周期生成额度已用完，请勿继续重试以免触发账号池冷却，待额度恢复或切换渠道后再试。' : 'Current quota is exhausted. Stop retrying to avoid pool cooling and wait for quota reset.',
     }
   }
   if (RATELIMIT_RE.test(raw)) {

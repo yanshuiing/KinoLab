@@ -22,7 +22,27 @@ test('evaluatePrevFrameChain recommends continuous same-scene shots and avoids r
   assert.equal(evaluatePrevFrameChain(s6, gray).shouldAutoChain, false)
 })
 
-import { isFirstFrameStale, isLastFrameStale, resolveHeadTailPlan } from '../../frontend/app/utils/frame-chain.ts'
+import { classifyPipelineError, isFirstFrameStale, isLastFrameStale, resolveHeadTailPlan } from '../../frontend/app/utils/frame-chain.ts'
+
+test('classifyPipelineError prioritizes quota_exhausted over 429 cooling errors', () => {
+  assert.equal(
+    classifyPipelineError('quota_exhausted', 'API error 429: weekly_video_quota'),
+    'quota_exhausted',
+  )
+  assert.equal(
+    classifyPipelineError('', '已登录账号: weekly_video_quota (You’ve reached your weekly video generation limit)'),
+    'quota_exhausted',
+  )
+  assert.equal(
+    classifyPipelineError('rate_limited', 'API error 429: all_accounts_cooling'),
+    'cooling',
+  )
+  assert.equal(
+    classifyPipelineError('', '池内所有 Muse 账号都在冷却或最小间隔限制中'),
+    'cooling',
+  )
+  assert.equal(classifyPipelineError('generation_failed', '审核未通过'), 'other')
+})
 
 test('stale frame detection and middle-shot regeneration head/tail plan handle A -> B -> C cleanly', () => {
   const s1 = { id: 1, storyboard_number: 1, scene_id: 2, time: '午后', shot_type: '中景', character_ids: [9, 10], video_url: 'static/videos/task-101.mp4' }
