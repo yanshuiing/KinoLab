@@ -46,26 +46,26 @@ test('classifyPipelineError prioritizes quota_exhausted over 429 cooling errors'
 
 import { auditVideoPrompt } from '../../frontend/app/utils/video-prompt-lint.ts'
 
-test('auditVideoPrompt detects inside-out door knock and fast-forward action cramming', () => {
-  const buggyKnock = [
-    '出场人物：@图片2沈砚；场景：@图片1朔关客栈大堂。',
+test('auditVideoPrompt detects offscreen boundary contact reversal and fast-forward action cramming across generic scenes', () => {
+  const buggyPrompt = [
+    '出场人物：@图片2林深；场景：@图片1办公室。',
     '严禁字幕、纯人声口播、画面底部空白。',
-    '0-3秒：47°中景。画左@图片2沈砚铁钳放下、拎起酒碗呷一口起身快步走到画右木门前。',
-    '3-5秒：18°特写。他掌心刚贴门闩，门外骤响三声匀称叩门；动作骤停。',
+    '0-3秒：47°中景。画左@图片2林深放下水杯、拿起文件、起身走到画右房门前。',
+    '3-5秒：18°特写。他手掌刚握住门把，走廊外骤响三声急促敲门声；动作骤停。',
   ].join('\n')
-  const badRes = auditVideoPrompt(buggyKnock, 5, '灶火暖橘配风雪冷蓝，人物身体不全部打亮')
+  const badRes = auditVideoPrompt(buggyPrompt, 5, '室内冷白灯光，人物身体不全部打亮')
   const badPhysics = badRes.dimensions.find(d => d.key === 'physics')!
   assert.equal(badPhysics.status, 'fail')
-  assert.ok(badPhysics.messages.some(m => m.includes('从门内向门外敲门')))
+  assert.ok(badPhysics.messages.some(m => m.includes('从内向外施力')))
   assert.ok(badPhysics.messages.some(m => m.includes('加速成快进')))
 
-  const fixedKnock = [
-    '出场人物：@图片2沈砚；场景：@图片1朔关客栈大堂。',
+  const fixedPrompt = [
+    '出场人物：@图片2林深；场景：@图片1办公室。',
     '严禁字幕、纯人声口播、画面底部空白。',
-    '0-3.5秒：47°中景（下沿切膝上）。画左@图片2沈砚蹲坐灶膛旁，双手拢着酒碗缓饮一口。',
-    '3.5-7秒：29°中近景（下沿切胸口）。画左@图片2沈砚双手远离木门未触门板，画右紧闭木门从室外受三记叩击微震落灰，他眼神先于转头看画右门缝。',
+    '0-3.5秒：47°中景（下沿切膝上）。画左@图片2林深坐在办公桌前翻看文件并喝了一口水。',
+    '3.5-7秒：29°中近景（下沿切胸口）。画左@图片2林深双手远离房门未触碰门体，画右紧闭玻璃门从走廊外受到敲击微震，他眼神先于转头看画右门框。',
   ].join('\n')
-  const okRes = auditVideoPrompt(fixedKnock, 7, '灶火暖橘配风雪冷蓝，人物身体不全部打亮')
+  const okRes = auditVideoPrompt(fixedPrompt, 7, '室内冷白灯光，人物身体不全部打亮')
   const okPhysics = okRes.dimensions.find(d => d.key === 'physics')!
   assert.equal(okPhysics.status, 'pass', JSON.stringify(okPhysics.messages))
 })

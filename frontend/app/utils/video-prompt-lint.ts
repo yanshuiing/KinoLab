@@ -218,7 +218,7 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
     } else if (speechRate > 5.2) {
       pMsgs.push(`语速偏紧：约 ${speechRate} 字/秒（正常建议 4–5 字/秒），急促争执外易抢拍。`)
       if (pStatus === 'pass') pStatus = 'warn'
-    } else if (dialogueChars === 0 && duration >= 9 && !/打斗|追逐|搏斗|逃跑|厮杀|爆破|高燃|决斗|交手|叩门|入堂|风雪/.test(raw)) {
+    } else if (dialogueChars === 0 && duration >= 9 && !/打斗|追逐|搏斗|逃跑|厮杀|爆破|高燃|决斗|交手|潜行|对峙|搜寻|巡查|赶路|入场|离场/.test(raw)) {
       pMsgs.push(`无台词镜头长达 ${duration}s，节奏偏慢易水；建议压至 5–8s 或并入相邻对白镜。`)
       if (pStatus === 'pass') pStatus = 'warn'
     } else if (dialogueChars > 0 && speechRate < 2.0 && duration >= 10) {
@@ -226,18 +226,18 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
       if (pStatus === 'pass') pStatus = 'warn'
     }
 
-    // Offscreen door-knock spatial isolation guard (prevent inside-out knocking)
+    // Offscreen trigger vs. boundary contact guard (applicable to any indoor/barrier scene)
     if (
-      /门外[^。\n]{0,20}(?:叩门|敲门)|(?:叩门|敲门)[^。\n]{0,20}门外/.test(raw)
-      && /(?:掌心|手|手指|拳).{0,8}(?:贴|抵|按|扶|碰|摸).{0,4}门|(?:贴|抵|按)门闩/.test(raw)
-      && !/远离(?:木门|门板)|未触门|切室外|门外机位/.test(raw)
+      /(?:门外|窗外|室外|屋外|走廊外|画外)[^。\n]{0,20}(?:敲|叩|砸|拍|撞|摇)|(?:敲门|叩门|砸门|拍门|敲窗|撞门)[^。\n]{0,20}(?:门外|窗外|室外|屋外|画外)/.test(raw)
+      && /(?:手|掌|拳|指).{0,10}(?:贴|抵|按|扶|碰|摸|握).{0,6}(?:门|窗|门板|门把|门锁|门闩|玻璃)|(?:贴|抵|按|握)(?:门闩|门把|门锁|门板)/.test(raw)
+      && !/远离.{0,6}(?:门|窗)|未触|未碰|切室外|门外机位|窗外机位/.test(raw)
     ) {
-      pMsgs.push('门外叩门时室内角色手部紧贴门闩/门板，视频模型极易画成「从门内向门外敲门」；请让室内角色双手远离木门或切室外机位。')
+      pMsgs.push('声源/动作来自门窗之外时，画内角色手部同时贴靠门窗易被模型误画成「从内向外施力」；建议让画内角色与门窗保持距离，或切至外侧机位拍摄。')
       pStatus = 'fail'
     }
 
     // Action density guard (prevent 2x fast-forward cramming in short segments)
-    const RUSH_ACTION_RE = /放下|拎起|端起|呷|喝|起身|快步|走到|走至|抽开|拉开|推门|跨进|反手带门|合门|抖落|落座|扣回|扫进/g
+    const RUSH_ACTION_RE = /放下|拿起|拎起|端起|喝|饮|起身|站起|坐下|落座|走到|走至|推门|开门|关门|合门|转身|回头|俯身|蹲下|捡起|递出|掏出|收起|戴上|摘下/g
     for (const seg of segLines) {
       const tm = seg.match(/^(\d+(?:\.\d+)?)\s*[-–~—]\s*(\d+(?:\.\d+)?)\s*秒/)
       if (!tm) continue

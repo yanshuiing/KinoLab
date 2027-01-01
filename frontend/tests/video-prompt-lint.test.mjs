@@ -34,7 +34,7 @@ test('lighting and blocking helpers are exported and insert right after header/n
   assert.match(ep, /insertBlockingIntoVideoPrompt/)
 })
 
-test('physics lint catches inside-out door knock and crammed action fast-forward', () => {
-  assert.match(src, /从门内向门外敲门/)
+test('physics lint catches offscreen boundary contact reversal and crammed action fast-forward', () => {
+  assert.match(src, /从内向外施力/)
   assert.match(src, /加速成快进/)
 })
