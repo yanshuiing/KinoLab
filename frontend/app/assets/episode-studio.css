@@ -4983,3 +4983,106 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
 .prompt-ref-card.is-stale-frame .prompt-ref-name {
   color: #fbbf24;
 }
+
+/* Compact single-row STEP 02 asset toolbar menus */
+.prod-content > .wizard-step-bar {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.prod-content > .wizard-step-bar .wizard-step-info {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.prod-content > .wizard-step-bar .wizard-step-actions {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.asset-menu-wrap {
+  position: relative;
+}
+.asset-menu-trigger {
+  gap: 6px;
+  white-space: nowrap;
+}
+.asset-menu-chev {
+  opacity: 0.6;
+  transition: transform 0.16s ease;
+}
+.asset-menu-chev.open {
+  transform: rotate(180deg);
+}
+.asset-menu-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-border);
+}
+.asset-menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-1);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.asset-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.asset-menu-item:hover:not(:disabled) {
+  background: var(--bg-3);
+  color: var(--text-0);
+}
+.asset-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.asset-menu-item.is-strong {
+  font-weight: 600;
+  color: var(--text-0);
+}
+.asset-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+.asset-menu-count {
+  font-size: 11px;
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  padding: 0 6px;
+  border-radius: 999px;
+}
+@media (max-width: 1100px) {
+  .prod-content > .wizard-step-bar {
+    flex-wrap: wrap;
+  }
+}

@@ -102,31 +102,69 @@
                   </button>
                 </div>
               </div>
-              <div class="wizard-step-actions asset-bar-actions">
-                <button
-                  v-for="et in EXTRACT_TARGETS"
-                  :key="et.key"
-                  class="btn btn-sm asset-btn-extract"
-                  :disabled="isExtracting(et.key)"
-                  @click="doExtract(et.key)"
-                >
-                  <Loader2 v-if="isExtracting(et.key)" :size="11" class="animate-spin" />
-                  <svg v-else width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  {{ (et.key === 'characters' ? chars.length : et.key === 'scenes' ? scenes.length : propItems.length) ? t('episode.prod.reextract', { type: et.label }) : t('episode.prod.extract', { type: et.label }) }}
-                </button>
-                <span class="asset-bar-divider" />
-                <button class="btn btn-sm asset-btn-batch" @click="batchCharImages">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                  {{ t('episode.prod.batchChar') }}
-                </button>
-                <button class="btn btn-sm asset-btn-batch" @click="batchSceneImages">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                  {{ t('episode.prod.batchScene') }}
-                </button>
-                <button class="btn btn-sm asset-btn-batch" @click="batchPropImages">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                  {{ t('episode.prod.batchProp') }}
-                </button>
+              <div class="wizard-step-actions asset-bar-actions" @click.stop>
+                <div class="asset-menu-wrap">
+                  <button
+                    type="button"
+                    class="btn btn-sm asset-menu-trigger"
+                    :disabled="!!extractingTargets.length"
+                    @click="toggleAssetMenu('extract')"
+                  >
+                    <Loader2 v-if="extractingTargets.length" :size="12" class="animate-spin" />
+                    <Sparkles v-else :size="12" />
+                    <span>{{ extractingTargets.length ? (locale.startsWith('zh') ? '提取中…' : 'Extracting…') : (locale.startsWith('zh') ? '重新提取' : 'Extract') }}</span>
+                    <ChevronDown :size="12" class="asset-menu-chev" :class="{ open: openAssetMenu === 'extract' }" />
+                  </button>
+                  <div v-if="openAssetMenu === 'extract'" class="asset-menu-pop" role="menu">
+                    <button
+                      type="button"
+                      class="asset-menu-item is-strong"
+                      :disabled="!!extractingTargets.length"
+                      @click="runAssetMenuAction(() => doExtractAll())"
+                    >
+                      <span>{{ locale.startsWith('zh') ? '全部提取（角色·场景·道具）' : 'Extract all' }}</span>
+                    </button>
+                    <div class="asset-menu-sep" />
+                    <button
+                      v-for="et in EXTRACT_TARGETS"
+                      :key="et.key"
+                      type="button"
+                      class="asset-menu-item"
+                      :disabled="isExtracting(et.key)"
+                      @click="runAssetMenuAction(() => doExtract(et.key))"
+                    >
+                      <span>{{ (et.key === 'characters' ? chars.length : et.key === 'scenes' ? scenes.length : propItems.length) ? t('episode.prod.reextract', { type: et.label }) : t('episode.prod.extract', { type: et.label }) }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="asset-menu-wrap">
+                  <button
+                    type="button"
+                    class="btn btn-sm asset-menu-trigger"
+                    @click="toggleAssetMenu('batch')"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    <span>{{ locale.startsWith('zh') ? '批量出图' : 'Batch Images' }}</span>
+                    <span v-if="pendingAssetImageCount > 0" class="asset-menu-badge mono">{{ pendingAssetImageCount }}</span>
+                    <ChevronDown :size="12" class="asset-menu-chev" :class="{ open: openAssetMenu === 'batch' }" />
+                  </button>
+                  <div v-if="openAssetMenu === 'batch'" class="asset-menu-pop" role="menu">
+                    <button type="button" class="asset-menu-item" @click="runAssetMenuAction(() => batchCharImages())">
+                      <span>{{ t('episode.prod.batchChar') }}</span>
+                      <span v-if="pendingCharacterImageCount > 0" class="asset-menu-count mono">{{ pendingCharacterImageCount }}</span>
+                    </button>
+                    <button type="button" class="asset-menu-item" @click="runAssetMenuAction(() => batchSceneImages())">
+                      <span>{{ t('episode.prod.batchScene') }}</span>
+                      <span v-if="pendingSceneImageCount > 0" class="asset-menu-count mono">{{ pendingSceneImageCount }}</span>
+                    </button>
+                    <button type="button" class="asset-menu-item" @click="runAssetMenuAction(() => batchPropImages())">
+                      <span>{{ t('episode.prod.batchProp') }}</span>
+                      <span v-if="pendingPropImageCount > 0" class="asset-menu-count mono">{{ pendingPropImageCount }}</span>
+                    </button>
+                  </div>
+                </div>
+
                 <span class="asset-bar-divider" />
                 <button type="button" class="btn btn-primary btn-sm" @click="goMainStage('videos')">
                   {{ locale.startsWith('zh') ? '下一步：分镜与视频' : t('episode.prod.videos') }}
@@ -1644,6 +1682,19 @@ const VIDEO_COL_STORE_KEY = 'huobao:workbench:video-cols-v2'
 const VIDEO_COL_DEFAULTS = { left: 256, right: 320 }
 const VIDEO_COL_LIMITS = { left: [196, 420], right: [256, 520] }
 const assetCategoryFilter = ref('all')
+const openAssetMenu = ref('')
+function toggleAssetMenu(name) {
+  openAssetMenu.value = openAssetMenu.value === name ? '' : name
+}
+function runAssetMenuAction(fn) {
+  openAssetMenu.value = ''
+  fn()
+}
+function closeAssetMenus() {
+  if (openAssetMenu.value) openAssetMenu.value = ''
+}
+onMounted(() => window.addEventListener('click', closeAssetMenus))
+onBeforeUnmount(() => window.removeEventListener('click', closeAssetMenus))
 const storedVideoCols = (() => {
   try {
     const c = JSON.parse(localStorage.getItem(VIDEO_COL_STORE_KEY) || 'null')
