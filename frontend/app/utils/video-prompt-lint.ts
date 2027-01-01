@@ -387,6 +387,7 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
         const c = clauses[ci] || ''
         if (!/卷收|卷起|收拢|折入|揣进|塞进/.test(c)) continue
         if (/与分镜\d+.*(?:卷收|卷起|收拢)|(?:卷收|卷起|收拢)尺寸一致/.test(c)) continue
+        if (/(?:卷起|卷动)(?:浮灰|尘|灰尘|微尘|落叶|黄沙|砂|雪|雾|衣摆|袍袖|袖口|裙摆|裤脚|长发|碎发)/.test(c)) continue
         // Include immediate continuation like 「，左臂扶底」
         const scope = c + (clauses[ci + 1] && /左臂|右手|左手|胸前|怀里|怀中|袖中|口袋|兜里|扶底|不消失|可见/.test(clauses[ci + 1]!) ? `，${clauses[ci + 1]}` : '')
         const hasRestLoc = /怀中|怀里|袖中|口袋|前袋|兜里|胸前|腰间|抱|扶底|账折|桌面|石台|台面|脚边|包内|背包|握于|手持|右手|左手|留于|搁/.test(scope)
