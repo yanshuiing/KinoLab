@@ -67,7 +67,7 @@
                 />
                 <circle r="20" :class="['bpm-actor-circle', idx === 0 ? 'is-primary' : 'is-secondary']" />
                 <text y="4" text-anchor="middle" class="bpm-actor-label">{{ shortLabel(a.name) }}</text>
-                <text y="33" text-anchor="middle" class="bpm-node-sub">{{ a.name }}</text>
+                <text y="45" text-anchor="middle" class="bpm-node-sub">{{ a.name }}</text>
               </g>
 
               <!-- Main Light Marker -->

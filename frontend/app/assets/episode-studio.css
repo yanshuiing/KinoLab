@@ -1823,7 +1823,7 @@
   border-radius: 14px;
   background: var(--bg-0);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--inset-highlight), var(--shadow-card);
   overflow: hidden;
 }
 
@@ -4753,11 +4753,11 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
 }
 .sp-scene-card {
   flex-shrink: 0;
-  border-radius: var(--radius-lg);
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--surface-raised);
   overflow: hidden;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--inset-highlight), var(--shadow-card);
 }
 .sp-scene-head {
   display: flex;
@@ -4869,14 +4869,20 @@ button.video-task-metric.on { box-shadow: 0 0 0 2px var(--accent); }
 }
 .sp-dialogue {
   flex-shrink: 0;
-  padding: 9px 13px;
-  border-radius: 9px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
   border-left: 2.5px solid var(--accent);
   background: var(--surface-soft);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   cursor: text;
+  transition: border-color 0.14s var(--ease-out), background 0.14s var(--ease-out);
+}
+.sp-dialogue:hover {
+  border-color: var(--border);
+  border-left-color: var(--accent);
 }
 .sp-dlg-head {
   display: flex;

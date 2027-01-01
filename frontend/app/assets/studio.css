@@ -5,12 +5,13 @@
    ============================================================ */
 
 :root {
-  /* Warm Editorial Stone (Light) */
-  --bg-base: #f5f3ee;
+  /* Gallery Paper Stone (Light) */
+  --bg-base: #f4f2ec;
   --bg-0: #ffffff;
-  --bg-1: #faf8f4;
-  --bg-2: #efece4;
-  --bg-3: #e3ded3;
+  --bg-1: #f9f7f2;
+  --bg-2: #ede9e0;
+  --bg-3: #e1dcd0;
+  --ambient-glow: radial-gradient(64% 48% at 50% -12%, rgba(201, 86, 46, 0.08), transparent 70%);
   --bg-hover: rgba(28, 25, 23, 0.045);
   --bg-active: rgba(28, 25, 23, 0.085);
   --bg-input: #ffffff;
@@ -63,8 +64,8 @@
   --border: #e3ded3;
   --border-subtle: #ece8df;
   --border-hover: #cfc8b9;
-  --border-strong: #bfb7a6;
-  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --border-strong: #bcb4a2;
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 
   /* Chrome & Surfaces */
   --header-bg: rgba(250, 248, 244, 0.88);
@@ -160,11 +161,12 @@
    Obsidian Screening Room (Dark Mode)
    ============================================================ */
 :root[data-theme="dark"] {
-  --bg-base: #0c0c0e;
-  --bg-0: #131316;
-  --bg-1: #18181c;
-  --bg-2: #202026;
-  --bg-3: #2a2a32;
+  --bg-base: #09090b;
+  --bg-0: #101014;
+  --bg-1: #15151a;
+  --bg-2: #1c1c23;
+  --bg-3: #25252e;
+  --ambient-glow: radial-gradient(58% 42% at 50% -14%, rgba(224, 108, 66, 0.11), transparent 68%);
   --bg-hover: rgba(255, 255, 255, 0.06);
   --bg-active: rgba(255, 255, 255, 0.1);
   --bg-input: #141418;
@@ -180,10 +182,10 @@
   --surface-outline: rgba(255, 255, 255, 0.08);
   --surface-outline-strong: rgba(255, 255, 255, 0.15);
 
-  --text-0: #f3f1ec;
-  --text-1: #d4d0c7;
-  --text-2: #969187;
-  --text-3: #66625a;
+  --text-0: #f6f4ef;
+  --text-1: #d2cec4;
+  --text-2: #928d82;
+  --text-3: #5e5a53;
 
   --accent: #e06c42;
   --accent-hover: #ea7d55;
@@ -210,17 +212,17 @@
   --error: #f87171;
   --error-bg: rgba(248, 113, 113, 0.13);
 
-  --border: rgba(255, 255, 255, 0.08);
-  --border-subtle: rgba(255, 255, 255, 0.045);
+  --border: rgba(255, 255, 255, 0.075);
+  --border-subtle: rgba(255, 255, 255, 0.042);
   --border-hover: rgba(255, 255, 255, 0.16);
-  --border-strong: rgba(255, 255, 255, 0.2);
-  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.068);
 
-  --header-bg: rgba(16, 16, 19, 0.88);
-  --panel-bg: #151519;
-  --panel-border: rgba(255, 255, 255, 0.1);
-  --overlay-track: rgba(255, 255, 255, 0.055);
-  --seg-active-bg: #24242a;
+  --header-bg: rgba(11, 11, 14, 0.78);
+  --panel-bg: #111115;
+  --panel-border: rgba(255, 255, 255, 0.09);
+  --overlay-track: rgba(255, 255, 255, 0.05);
+  --seg-active-bg: #22222a;
   --scrim: rgba(0, 0, 0, 0.72);
 
   --warn-bg: rgba(245, 158, 11, 0.09);
@@ -318,14 +320,18 @@ body {
 }
 #__nuxt { height: 100%; }
 
-/* === Scrollbar === */
-::-webkit-scrollbar { width: 6px; height: 6px; }
+/* === Selection & Tabular Numerals === */
+::selection { background: var(--accent-bg); color: var(--text-0); }
+.mono { font-variant-numeric: tabular-nums; }
+
+/* === Ultra-Refined Scrollbar === */
+::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(120, 113, 108, 0.26);
+  background: rgba(140, 134, 126, 0.22);
   border-radius: 99px;
 }
-::-webkit-scrollbar-thumb:hover { background: rgba(120, 113, 108, 0.45); }
+::-webkit-scrollbar-thumb:hover { background: rgba(140, 134, 126, 0.42); }
 
 /* === Buttons === */
 .btn {
@@ -357,7 +363,7 @@ body {
   color: var(--button-text-hover);
   box-shadow: var(--button-shadow-hover);
 }
-.btn:active:not(:disabled) { transform: translateY(0.5px); }
+.btn:active:not(:disabled) { transform: scale(0.985) translateY(0.5px); }
 .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--button-focus); }
 .btn:disabled {
   background: var(--bg-2);
@@ -433,7 +439,7 @@ body {
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--inset-highlight), var(--shadow-card);
 }
 
 /* === Inputs === */

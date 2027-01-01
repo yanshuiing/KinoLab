@@ -333,17 +333,18 @@ onMounted(load)
   gap: 18px;
 }
 .cv-card {
-  border-radius: var(--radius-lg);
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--surface-raised);
+  box-shadow: var(--inset-highlight), var(--shadow-card);
   overflow: hidden;
   cursor: pointer;
-  transition: transform 0.18s var(--ease-out), border-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+  transition: transform 0.24s var(--ease-out), border-color 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
 }
 .cv-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   border-color: var(--accent-border);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--inset-highlight), 0 14px 34px rgba(0, 0, 0, 0.26), 0 0 0 1px var(--accent-border);
 }
 .cv-cover {
   position: relative;

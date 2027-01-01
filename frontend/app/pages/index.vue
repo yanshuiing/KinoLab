@@ -454,7 +454,10 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
 .page {
   height: 100%;
   overflow-y: auto;
-  padding: 26px 28px 56px;
+  padding: 30px 32px 64px;
+  background-image: var(--ambient-glow);
+  background-repeat: no-repeat;
+  background-size: 100% 340px;
   animation: fadeUp 0.25s var(--ease-out) both;
 }
 
@@ -481,10 +484,10 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
 }
 
 .launcher-title {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  font-size: 27px;
+  font-weight: 740;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
   color: var(--text-0);
 }
 
@@ -601,19 +604,19 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
 .gallery-card {
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-lg);
+  border-radius: 14px;
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--inset-highlight), var(--shadow-card);
   overflow: hidden;
   cursor: pointer;
   animation: fadeUp 0.25s var(--ease-out) both;
-  transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+  transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out), border-color 0.24s var(--ease-out);
 }
 .gallery-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--border-hover);
-  box-shadow: var(--shadow-lift);
+  transform: translateY(-3px);
+  border-color: var(--accent-border);
+  box-shadow: var(--inset-highlight), 0 14px 34px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--accent-border);
 }
 .gallery-card:focus-visible {
   outline: none;
@@ -631,6 +634,14 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
   background: var(--bg-2);
   border-bottom: 1px solid var(--border-subtle);
 }
+.gallery-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.14) 0%, transparent 38%, rgba(0, 0, 0, 0.34) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
 
 .poster-img {
   width: 100%;
@@ -644,10 +655,11 @@ onMounted(() => setTimeout(() => autoTour('index', INDEX_TOUR, t), 600))
 }
 
 .art-monogram {
-  font-size: 40px;
-  font-weight: 750;
+  font-size: 44px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
   color: var(--text-0);
-  opacity: 0.22;
+  opacity: 0.16;
   user-select: none;
 }
 
