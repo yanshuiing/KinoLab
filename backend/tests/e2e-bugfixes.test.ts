@@ -60,3 +60,12 @@ test("POST /tasks rejects empty video prompt synchronously with 400", () => {
   const tasksSrc = fs.readFileSync(path.join(root, "backend/src/routes/tasks.ts"), "utf8")
   assert.match(tasksSrc, /type === 'video' && !String\(body\.prompt \|\| ''\)\.trim\(\)/)
 })
+
+test("POST /episodes persists content and script_content on create", () => {
+  const epSrc = fs.readFileSync(path.join(root, "backend/src/routes/episodes.ts"), "utf8")
+  const postIdx = epSrc.indexOf("app.post('/'")
+  const putIdx = epSrc.indexOf("app.put('/:id'")
+  const postBlock = epSrc.slice(postIdx, putIdx)
+  assert.ok(postBlock.includes("content: typeof body.content === 'string'"), "expected content persisted on create")
+  assert.ok(postBlock.includes("scriptContent: typeof body.script_content === 'string'"), "expected scriptContent persisted on create")
+})

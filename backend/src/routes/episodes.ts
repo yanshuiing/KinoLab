@@ -33,6 +33,8 @@ app.post('/', async (c) => {
     dramaId: body.drama_id,
     episodeNumber: nextNum,
     title: body.title || `第${nextNum}集`,
+    content: typeof body.content === 'string' ? body.content : null,
+    scriptContent: typeof body.script_content === 'string' ? body.script_content : null,
     imageConfigId,
     videoConfigId,
     // 视频分辨率在创建集时固定（480p/720p/1080p），后续可通过 PUT 修改；各视频适配器再映射为厂商档位
@@ -47,6 +49,8 @@ app.post('/', async (c) => {
     id: ep.id,
     episode_number: ep.episodeNumber,
     title: ep.title,
+    content: ep.content,
+    script_content: ep.scriptContent,
     image_config_id: ep.imageConfigId,
     video_config_id: ep.videoConfigId,
     resolution: ep.resolution,
