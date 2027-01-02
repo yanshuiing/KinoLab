@@ -226,6 +226,42 @@ export function auditVideoPrompt(videoPrompt: string, durationSec: number, atmos
       if (pStatus === 'pass') pStatus = 'warn'
     }
 
+    // Per-segment dialogue density & >12s / >48-char truncation guard
+    for (const seg of segLines) {
+      const tm = seg.match(/^(\d+(?:\.\d+)?)\s*[-–~—]\s*(\d+(?:\.\d+)?)\s*秒/)
+      if (!tm) continue
+      const segDur = Number(tm[2]) - Number(tm[1])
+      const segChars = countQuotedDialogueChars(seg)
+      if (segDur > 0 && segChars >= 6) {
+        const segRate = Number((segChars / segDur).toFixed(2))
+        if (segRate > 6.0) {
+          pMsgs.push(`片段「${tm[0]}」台词过密（${segChars} 字 / ${segDur.toFixed(1)}s ≈ ${segRate} 字/秒），极易抢拍或被切镜截断。`)
+          pStatus = 'fail'
+          break
+        } else if (segRate > 5.0) {
+          pMsgs.push(`片段「${tm[0]}」台词偏密（${segChars} 字 / ${segDur.toFixed(1)}s ≈ ${segRate} 字/秒），建议拆句或延长该段 1–2s。`)
+          if (pStatus === 'pass') pStatus = 'warn'
+          break
+        }
+      }
+    }
+    if (dialogueChars > 48) {
+      pMsgs.push(`单镜对白共 ${dialogueChars} 字（建议 ≤42 字），多镜切换下易出现吞字或尾句截断，建议拆分为两镜。`)
+      if (pStatus === 'pass') pStatus = 'warn'
+    } else if (duration > 12 && dialogueChars >= 32) {
+      pMsgs.push(`时长 ${duration}s 且含 ${dialogueChars} 字对白；部分模型超过 12s 可能缩短实际成片导致尾句截断，建议控制在 6–12s 或拆镜。`)
+      if (pStatus === 'pass') pStatus = 'warn'
+    }
+
+    // Pre-reveal prop conflict guard (e.g. locking an item on surface at t=0 when revealed mid-shot)
+    const firstSegIdx = lines.findIndex(l => /^\d+(?:\.\d+)?\s*[-–~—]\s*\d+(?:\.\d+)?\s*秒/.test(l))
+    const lockBlock = firstSegIdx > 0 ? lines.slice(0, firstSegIdx).join('\n') : ''
+    const hasMidReveal = segLines.some((seg, idx) => idx > 0 && /解开.{0,12}露出|掀开.{0,12}露出|打开.{0,12}露出|掏出|取出/.test(seg))
+    if (hasMidReveal && /(?:桌上|桌面|案面|留桌|不消失)/.test(lockBlock) && !/露出前|取出前|之后|后留|第\s*\d+(?:\.\d+)?\s*秒/.test(lockBlock)) {
+      pMsgs.push('中段才「露出/取出」的物品若在开头站位锁写为桌上常驻，模型易在第 0 秒提前穿帮；请补充「第 X 秒露出前表面空置」。')
+      if (pStatus === 'pass') pStatus = 'warn'
+    }
+
     // Offscreen trigger vs. boundary contact guard (applicable to any indoor/barrier scene)
     if (
       /(?:门外|窗外|室外|屋外|走廊外|画外)[^。\n]{0,20}(?:敲|叩|砸|拍|撞|摇)|(?:敲门|叩门|砸门|拍门|敲窗|撞门)[^。\n]{0,20}(?:门外|窗外|室外|屋外|画外)/.test(raw)

@@ -296,10 +296,19 @@ app.get('/:id/generation-tasks', async (c) => {
 
   const serializedTasks = toSnakeCaseArray(tasks).map((row: any) => {
     let cost = null
+    let qc_warnings: string[] = []
+    let video_specs: any = null
     if (row.cost_info) {
       try { cost = JSON.parse(row.cost_info) } catch {}
     }
-    return { ...row, cost }
+    if (row.params) {
+      try {
+        const parsedParams = JSON.parse(row.params)
+        if (Array.isArray(parsedParams?.qcWarnings)) qc_warnings = parsedParams.qcWarnings
+        if (parsedParams?.videoSpecs && typeof parsedParams.videoSpecs === 'object') video_specs = parsedParams.videoSpecs
+      } catch {}
+    }
+    return { ...row, cost, qc_warnings, video_specs }
   })
 
   let totalUsd = 0

@@ -26,6 +26,7 @@ export interface ClipStreamProbe {
   pixFmt: string
   hasAudio: boolean
   durationSec: number
+  probed?: boolean
 }
 
 export interface MergeOptions {
@@ -44,6 +45,7 @@ export function probeClipStream(filePath: string, fallbackDuration = 5): Promise
           pixFmt: 'yuv420p',
           hasAudio: true,
           durationSec: Math.max(0.5, fallbackDuration),
+          probed: false,
         })
         return
       }
@@ -58,6 +60,7 @@ export function probeClipStream(filePath: string, fallbackDuration = 5): Promise
         pixFmt: String(vStream?.pix_fmt || 'yuv420p'),
         hasAudio: Boolean(aStream),
         durationSec: Number.isFinite(rawDur) && rawDur > 0 ? rawDur : Math.max(0.5, fallbackDuration),
+        probed: true,
       })
     })
   })

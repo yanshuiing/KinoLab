@@ -17,6 +17,7 @@ import { extractVideoPoster } from '../utils/video-poster.js'
 import { getImageAdapter, getVideoAdapter } from './adapters/registry.js'
 import type { AIConfig } from './adapters/types.js'
 import { classifyUpstreamErrorCode, isQuotaExhaustedError } from './task-error-classifier.js'
+import { probeClipStream } from './ffmpeg-merge.js'
 import { calculateFiremuxImageCost, calculateFiremuxVideoCost, isFiremuxBaseUrl, type FiremuxCostResult } from './firemux-pricing.js'
 import { signPublicStaticUrl } from '../middleware/auth.js'
 import { buildChannelKey, defaultConcurrencyLimit, isChannelTaskActive, scheduleChannelTask } from './task-queue.js'
@@ -743,15 +744,54 @@ async function handleVideoComplete(
       ? record.localPath : await downloadVideo(videoUrl, record.id)
     await db.update(schema.sysTask).set({ localPath, stage: 'saving', updatedAt: now() }).where(eq(schema.sysTask.id, record.id))
     await extractVideoPoster(localPath)
+    const probe = await probeClipStream(getAbsolutePath(localPath), Number(params.duration || duration || 5))
+    const actualDurationSec = probe.probed
+      ? Math.round(probe.durationSec * 100) / 100
+      : (duration ?? null)
+    const syncedStoryboardDuration = probe.probed
+      ? Math.max(1, Math.round(probe.durationSec))
+      : (duration || undefined)
+    const qcWarnings: string[] = []
+    if (probe.probed) {
+      const requestedDur = Number(params.duration || 0)
+      if (requestedDur > 0 && Math.abs(probe.durationSec - requestedDur) >= 1.5) {
+        qcWarnings.push(`实际成片 ${probe.durationSec.toFixed(1)}s，与请求 ${requestedDur}s 偏差较大，可能存在台词或动作被截断`)
+      }
+      if (Boolean(params.generateAudio) && !probe.hasAudio) {
+        qcWarnings.push('已开启生成声音，但成片未检测到音频轨')
+      }
+      if (params.aspectRatio === '16:9' && probe.width < probe.height) {
+        qcWarnings.push(`成片画幅 ${probe.width}x${probe.height} 为竖屏，与目标 16:9 不符`)
+      } else if (params.aspectRatio === '9:16' && probe.width > probe.height) {
+        qcWarnings.push(`成片画幅 ${probe.width}x${probe.height} 为横屏，与目标 9:16 不符`)
+      }
+    }
+    const nextParams: Record<string, any> = {
+      ...params,
+      resultDuration: actualDurationSec,
+      ...(probe.probed ? {
+        videoSpecs: {
+          width: probe.width,
+          height: probe.height,
+          hasAudio: probe.hasAudio,
+          durationSec: actualDurationSec,
+        },
+      } : {}),
+      ...(qcWarnings.length ? { qcWarnings } : {}),
+    }
+    if (qcWarnings.length) {
+      logTaskWarn('VideoTask', 'post-gen-qc', { id: record.id, storyboardId: record.storyboardId, qcWarnings })
+    }
     // 完成状态与业务回写原子提交；恢复旧任务不能覆盖用户后来生成的视频。
     db.transaction(tx => {
       const newer = record.storyboardId ? tx.select({ id: schema.sysTask.id }).from(schema.sysTask)
         .where(and(eq(schema.sysTask.storyboardId, record.storyboardId), eq(schema.sysTask.type, 'video'), gt(schema.sysTask.id, record.id))).get() : null
       if (record.storyboardId && !newer) tx.update(schema.storyboards)
-        .set({ videoUrl: localPath, status: 'completed', duration: duration || undefined, updatedAt: now() })
+        .set({ videoUrl: localPath, status: 'completed', duration: syncedStoryboardDuration, updatedAt: now() })
         .where(eq(schema.storyboards.id, record.storyboardId)).run()
       tx.update(schema.sysTask).set({
         localPath,
+        params: JSON.stringify(nextParams),
         ...(cost ? { costInfo: JSON.stringify(cost) } : {}),
         status: 'completed',
         stage: 'completed',

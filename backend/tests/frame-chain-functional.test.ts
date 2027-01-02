@@ -70,6 +70,68 @@ test('auditVideoPrompt detects offscreen boundary contact reversal and fast-forw
   assert.equal(okPhysics.status, 'pass', JSON.stringify(okPhysics.messages))
 })
 
+test('evaluatePrevFrameChain blocks chaining when shot A ends solo on Role A and shot B opens solo on Role B or jumps scale', () => {
+  const prevSoloA = {
+    id: 50,
+    storyboard_number: 5,
+    scene_id: 8,
+    time: '深夜',
+    character_ids: [1, 2],
+    description: '【承接】测试',
+    video_prompt: [
+      '出场人物：@图片2沈砚、@图片3面具人；场景：@图片1客栈。',
+      '0-4秒：47°中景。@图片2沈砚看桌子。',
+      '4-9秒：18°特写。@图片3面具人拍出木牌：「你自己看。」',
+    ].join('\n'),
+  }
+  const curSoloB = {
+    id: 51,
+    storyboard_number: 6,
+    scene_id: 8,
+    time: '深夜',
+    character_ids: [1, 2],
+    description: '【承接】接分镜5',
+    video_prompt: [
+      '出场人物：@图片2沈砚、@图片3面具人；场景：@图片1客栈。',
+      '0-4秒：29°近景。@图片2沈砚低头看牌：「你想说什么？」',
+    ].join('\n'),
+  }
+  const decision = evaluatePrevFrameChain(prevSoloA, curSoloB)
+  assert.equal(decision.level, 'avoid')
+  assert.equal(decision.shouldAutoChain, false)
+  assert.match(decision.reason, /应硬切而非强挂尾帧/)
+
+  const prevWideNoType = {
+    id: 60, storyboard_number: 1, scene_id: 1, time: '白天', character_ids: [1],
+    video_prompt: '出场人物：@图片2主角；场景：@图片1大厅。\n0-5秒：84°全景。@图片2主角走进大厅。',
+  }
+  const curMacroNoType = {
+    id: 61, storyboard_number: 2, scene_id: 1, time: '白天', character_ids: [1],
+    description: '【承接】接分镜1',
+    video_prompt: '出场人物：@图片2主角；场景：@图片1大厅。\n0-4秒：18°大特写。@图片2主角指尖微颤。',
+  }
+  const scaleDecision = evaluatePrevFrameChain(prevWideNoType, curMacroNoType)
+  assert.equal(scaleDecision.level, 'avoid')
+  assert.match(scaleDecision.reason, /景别跨度/)
+})
+
+test('auditVideoPrompt detects per-segment dialogue overload, >12s cutoff risk, and pre-reveal prop lock conflict', () => {
+  const crowdedShot = [
+    '出场人物：@图片2甲方、@图片3乙方；场景：@图片1会议室。',
+    '严禁字幕、纯人声口播、画面底部空白。',
+    '站位与轴线锁定：画左@图片2甲方，画右@图片3乙方；文件袋留桌面不消失。',
+    '0-4秒：47°中景（下沿切腰际）。画左@图片2甲方说：「你好。」',
+    '4-10秒：29°近景（下沿切胸口）。画右@图片3乙方突然解开牛皮纸袋露出厚厚一叠合同并快速开口：「这份三年前签署的补充协议你难道以为真的已经被我们彻底销毁得一干二净了吗其实根本没有！」',
+    '10-14秒：47°中景。两人沉默对视。',
+  ].join('\n')
+  const res = auditVideoPrompt(crowdedShot, 14, '冷白灯光，人物身体不全部打亮，无正面平光')
+  const physics = res.dimensions.find(d => d.key === 'physics')!
+  assert.equal(physics.status, 'fail')
+  assert.ok(physics.messages.some(m => m.includes('台词过密')))
+  assert.ok(physics.messages.some(m => m.includes('超过 12s') || m.includes('超过 48 字')))
+  assert.ok(physics.messages.some(m => m.includes('提前穿帮')))
+})
+
 test('stale frame detection and middle-shot regeneration head/tail plan handle A -> B -> C cleanly', () => {
   const s1 = { id: 1, storyboard_number: 1, scene_id: 2, time: '午后', shot_type: '中景', character_ids: [9, 10], video_url: 'static/videos/task-101.mp4' }
   const s2 = {

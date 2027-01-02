@@ -78,8 +78,17 @@
                   {{ row.cost.estimated ? '~' : '' }}{{ formatCostPair(row.cost.cost_usd, row.cost.cost_cny, row.cost.exchange_rate) }}
                 </span>
               </template>
+              <template v-if="row.videoSpecs && row.videoSpecs.width && row.videoSpecs.height">
+                <span class="video-task-sep">·</span>
+                <span class="mono">{{ row.videoSpecs.width }}×{{ row.videoSpecs.height }}</span>
+              </template>
               <span class="video-task-sep">·</span>
               <span>#{{ row.id }}</span>
+            </div>
+            <div v-if="row.qcWarnings && row.qcWarnings.length" class="video-task-error" style="border-color: rgba(245, 158, 11, 0.38); background: rgba(245, 158, 11, 0.08);">
+              <div v-for="(warnMsg, wi) in row.qcWarnings" :key="wi" class="video-task-error-hint" style="color: #fbbf24;">
+                ⚠ {{ warnMsg }}
+              </div>
             </div>
             <div v-if="row.errorMsg" class="video-task-error">
               <div class="video-task-error-summary">

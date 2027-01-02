@@ -134,13 +134,22 @@ function validateVideoRequest(body: any, provider?: string): string | null {
   return null
 }
 
-function withParsedCost<T extends { costInfo?: string | null }>(row: T | null | undefined) {
+function withParsedCost<T extends { costInfo?: string | null; params?: string | null }>(row: T | null | undefined) {
   if (!row) return row
   let cost = null
+  let qcWarnings: string[] = []
+  let videoSpecs: any = null
   if (row.costInfo) {
     try { cost = JSON.parse(row.costInfo) } catch {}
   }
-  return { ...row, cost }
+  if (row.params) {
+    try {
+      const parsedParams = JSON.parse(row.params)
+      if (Array.isArray(parsedParams?.qcWarnings)) qcWarnings = parsedParams.qcWarnings
+      if (parsedParams?.videoSpecs && typeof parsedParams.videoSpecs === 'object') videoSpecs = parsedParams.videoSpecs
+    } catch {}
+  }
+  return { ...row, cost, qcWarnings, qc_warnings: qcWarnings, videoSpecs, video_specs: videoSpecs }
 }
 
 // POST /tasks — 发起生成任务（body.type: image | video）

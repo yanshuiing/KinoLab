@@ -63,6 +63,44 @@ function getAngleAndLocText(s: FrameChainShot): string {
   return [s.location, s.shot_type ?? s.shotType, s.angle].filter(Boolean).join(' ')
 }
 
+function getBoundarySegment(shot: FrameChainShot, edge: 'first' | 'last'): string {
+  const vp = (shot.video_prompt ?? shot.videoPrompt ?? '').replace(/\r\n/g, '\n').trim()
+  if (vp) {
+    const segs = vp.split('\n').map(l => l.trim()).filter(l => /^\d+(?:\.\d+)?\s*[-–~—]\s*\d+(?:\.\d+)?\s*秒/.test(l))
+    if (segs.length) return edge === 'first' ? segs[0]! : segs[segs.length - 1]!
+  }
+  const desc = (shot.description || '').trim()
+  if (desc) {
+    const parts = desc.split(/(?=【镜头\d+】)/).map(s => s.trim()).filter(Boolean)
+    if (parts.length) return edge === 'first' ? parts[0]! : parts[parts.length - 1]!
+  }
+  return ''
+}
+
+function extractHeaderCharacters(shot: FrameChainShot): string[] {
+  const vp = (shot.video_prompt ?? shot.videoPrompt ?? '').replace(/\r\n/g, '\n').trim()
+  const firstLine = vp.split('\n')[0] || ''
+  const m = firstLine.match(/出场人物[：:]([^；;。\n]+)/)
+  if (!m) return []
+  return [...m[1]!.matchAll(/@(?:图片\d+)?([\u4e00-\u9fa5A-Za-z0-9_]+)/g)]
+    .map(x => x[1]!.trim())
+    .filter(n => n.length >= 2)
+}
+
+function extractSegmentSubjectFocus(shot: FrameChainShot, edge: 'first' | 'last'): string[] {
+  const seg = getBoundarySegment(shot, edge)
+  if (!seg) return []
+  const headerChars = extractHeaderCharacters(shot)
+  if (headerChars.length) {
+    const hits = headerChars.filter(name => seg.includes(`@${name}`) || new RegExp(`@图片\\d+${name}`).test(seg))
+    if (hits.length) return hits
+    // Fallback to plain character name appearance inside that segment when @ wasn't repeated
+    const plainHits = headerChars.filter(name => seg.includes(name))
+    if (plainHits.length) return plainHits
+  }
+  return []
+}
+
 /**
  * Conservative deterministic classifier: decides whether `cur` should inherit
  * `prev`'s final video frame as `first_frame_image`.
@@ -118,10 +156,24 @@ export function evaluatePrevFrameChain(
     }
   }
 
-  const prevScale = scaleRank(prev.shot_type ?? prev.shotType ?? '')
-  const curScale = scaleRank(cur.shot_type ?? cur.shotType ?? '')
+  const prevScale = scaleRank(prev.shot_type ?? prev.shotType ?? '') || scaleRank(getBoundarySegment(prev, 'last'))
+  const curScale = scaleRank(cur.shot_type ?? cur.shotType ?? '') || scaleRank(getBoundarySegment(cur, 'first'))
   if (prevScale > 0 && curScale > 0 && Math.abs(prevScale - curScale) >= 3) {
     return { level: 'avoid', shouldAutoChain: false, reason: '景别跨度过大，挂尾帧易拉变形' }
+  }
+
+  // Disjoint boundary character focus (e.g. shot A ends solo on Role X, shot B opens solo on Role Y -> reverse cut, not I2V morph)
+  const prevEndFocus = extractSegmentSubjectFocus(prev, 'last')
+  const curStartFocus = extractSegmentSubjectFocus(cur, 'first')
+  if (prevEndFocus.length > 0 && curStartFocus.length > 0) {
+    const sharedSubject = curStartFocus.some(name => prevEndFocus.includes(name))
+    if (!sharedSubject) {
+      return {
+        level: 'avoid',
+        shouldAutoChain: false,
+        reason: `上一镜末拍聚焦「${prevEndFocus.join('、')}」，本镜首拍聚焦「${curStartFocus.join('、')}」，应硬切而非强挂尾帧`,
+      }
+    }
   }
 
   const cueText = `${cur.description || ''}

@@ -2852,11 +2852,12 @@ async function runSerialVideoPipeline(rawTargets) {
           let done = false
           let errMsg = ''
           let errCode = ''
+          let completedTask = null
           for (let p = 0; p < 120; p++) {
             await sleep(4000)
             if (genId) {
               const res = await taskAPI.get(genId)
-              if (res?.status === 'completed') { done = true; break }
+              if (res?.status === 'completed') { done = true; completedTask = res; break }
               if (res?.status === 'failed') {
                 errMsg = res?.error_msg || res?.errorMsg || t('episode.vid.genFailed')
                 errCode = res?.error_code || res?.errorCode || ''
@@ -2871,6 +2872,10 @@ async function runSerialVideoPipeline(rawTargets) {
           pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== sb.id)
           await refresh()
           if (done) {
+            const qcWarns = completedTask?.qc_warnings || completedTask?.qcWarnings || []
+            if (Array.isArray(qcWarns) && qcWarns.length) {
+              toast.warning(`分镜 ${shotNum} 成片质检提醒：${qcWarns.join('；')}`, { duration: 8000 })
+            }
             completedCount++
             videoPipelineState.value.done = completedCount
             shotOk = true
@@ -3112,6 +3117,8 @@ const genTaskRows = computed(() => {
     previewUrl: t.local_path || t.result_url || '',
     prompt: t.prompt || '',
     cost: t.cost || null,
+    qcWarnings: Array.isArray(t.qc_warnings) ? t.qc_warnings : [],
+    videoSpecs: t.video_specs || null,
     createdAt: t.created_at || '',
     completedAt: t.completed_at || '',
   }))
