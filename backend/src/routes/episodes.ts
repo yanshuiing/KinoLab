@@ -345,10 +345,10 @@ app.get('/:id/pipeline-status', async (c) => {
   const [ep] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, episodeId))
   if (!ep) return notFound(c, '剧集不存在')
 
-  const chars = await db.select().from(schema.characters).where(eq(schema.characters.dramaId, ep.dramaId))
-  const scenes = await db.select().from(schema.scenes).where(eq(schema.scenes.dramaId, ep.dramaId))
-  const sbs = await db.select().from(schema.storyboards).where(eq(schema.storyboards.episodeId, episodeId))
-  const merges = await db.select().from(schema.videoMerges).where(eq(schema.videoMerges.episodeId, episodeId))
+  const chars = await db.select().from(schema.characters).where(and(eq(schema.characters.dramaId, ep.dramaId), isNull(schema.characters.deletedAt)))
+  const scenes = await db.select().from(schema.scenes).where(and(eq(schema.scenes.dramaId, ep.dramaId), isNull(schema.scenes.deletedAt)))
+  const sbs = await db.select().from(schema.storyboards).where(and(eq(schema.storyboards.episodeId, episodeId), isNull(schema.storyboards.deletedAt)))
+  const merges = await db.select().from(schema.videoMerges).where(and(eq(schema.videoMerges.episodeId, episodeId), isNull(schema.videoMerges.deletedAt)))
 
   const sbsWithImage = sbs.filter(s => s.composedImage)
   const sbsWithVideo = sbs.filter(s => s.videoUrl)

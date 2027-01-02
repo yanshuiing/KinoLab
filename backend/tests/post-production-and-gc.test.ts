@@ -56,10 +56,10 @@ test('subtitle service extracts dialogues/narration and formats valid SRT & ASS'
   assert.match(ass, /Dialogue: 0,/)
 })
 
-test('FFmpeg normalization detector triggers on missing audio or heterogeneous dimensions', () => {
+test('FFmpeg normalization detector triggers on missing audio, heterogeneous dimensions, fps, or audio format', () => {
   const uniform = [
-    { filePath: 'a.mp4', width: 1280, height: 720, pixFmt: 'yuv420p', hasAudio: true, durationSec: 5 },
-    { filePath: 'b.mp4', width: 1280, height: 720, pixFmt: 'yuv420p', hasAudio: true, durationSec: 6 },
+    { filePath: 'a.mp4', width: 1280, height: 720, pixFmt: 'yuv420p', fps: 24, hasAudio: true, sampleRate: 48000, channels: 2, durationSec: 5 },
+    { filePath: 'b.mp4', width: 1280, height: 720, pixFmt: 'yuv420p', fps: 24, hasAudio: true, sampleRate: 48000, channels: 2, durationSec: 6 },
   ]
   assert.equal(needsNormalizedFilterGraph(uniform, false), false)
   assert.equal(needsNormalizedFilterGraph(uniform, true), true)
@@ -75,6 +75,24 @@ test('FFmpeg normalization detector triggers on missing audio or heterogeneous d
     { ...uniform[1], width: 1920, height: 1080 },
   ]
   assert.equal(needsNormalizedFilterGraph(mixedRes, false), true)
+
+  const mixedFps = [
+    uniform[0],
+    { ...uniform[1], fps: 30 },
+  ]
+  assert.equal(needsNormalizedFilterGraph(mixedFps, false), true)
+
+  const mixedAudioRate = [
+    uniform[0],
+    { ...uniform[1], sampleRate: 44100 },
+  ]
+  assert.equal(needsNormalizedFilterGraph(mixedAudioRate, false), true)
+
+  const mixedAudioChannels = [
+    uniform[0],
+    { ...uniform[1], channels: 1 },
+  ]
+  assert.equal(needsNormalizedFilterGraph(mixedAudioChannels, false), true)
 
   assert.deepEqual(resolveTargetCanvas('9:16', '1080p'), { width: 1080, height: 1920 })
   assert.deepEqual(resolveTargetCanvas('16:9', '720p'), { width: 1280, height: 720 })
@@ -162,8 +180,21 @@ test('JianyingPro draft exporter packages valid ZIP with video & subtitle tracks
   const activeVideoFile = path.join(videosDir, 'shot1.mp4')
   await fs.writeFile(activeVideoFile, Buffer.from('fake-mp4-video-payload'))
 
-  // Export Jianying draft ZIP
+  // Export Jianying draft ZIP (soft-deleted storyboards must be excluded)
   const [ep] = db.select().from(schema.episodes).all()
+  const deletedSbFile = path.join(videosDir, 'deleted-shot.mp4')
+  await fs.writeFile(deletedSbFile, Buffer.from('deleted-payload'))
+  const tsNow = new Date().toISOString()
+  db.insert(schema.storyboards).values({
+    episodeId: ep.id,
+    storyboardNumber: 99,
+    description: '已删除分镜',
+    videoUrl: 'static/videos/deleted-shot.mp4',
+    duration: 5,
+    createdAt: tsNow,
+    updatedAt: tsNow,
+    deletedAt: tsNow,
+  }).run()
   const { filename, zipBuffer } = await exportEpisodeJianyingDraft(ep.id)
   assert.match(filename, /_jianying_draft\.zip$/)
   // Verify PK\x03\x04 ZIP header & embedded JSON filenames
@@ -172,7 +203,9 @@ test('JianyingPro draft exporter packages valid ZIP with video & subtitle tracks
   assert.match(zipAscii, /draft_content\.json/)
   assert.match(zipAscii, /draft_meta_info\.json/)
   assert.match(zipAscii, /Resources\/shot_001\.mp4/)
+  assert.doesNotMatch(zipAscii, /Resources\/shot_099\.mp4/)
   assert.match(zipAscii, /subtitles\.srt/)
+  await fs.rm(deletedSbFile, { force: true })
 
   // Create aged orphan image (> 48h old) vs fresh orphan image (< 1min old)
   const agedOrphan = path.join(imagesDir, 'abandoned-old.png')

@@ -2,7 +2,7 @@
  * 批量视频提示词任务 — 异步为缺少 video_prompt 的分镜逐个运行 prompt_generator Agent
  * 进程内内存态：按集跟踪一份任务，运行中不重复启动；重启后状态丢失
  */
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import { mastra } from '../mastra/index.js'
 import { buildAgentRequestContext } from '../agents/context.js'
@@ -32,7 +32,7 @@ export async function startVideoPromptBatch(
   if (tasks.get(episodeId)?.status === 'running') return { started: false, total: -1 }
 
   const sbs = await db.select().from(schema.storyboards)
-    .where(eq(schema.storyboards.episodeId, episodeId))
+    .where(and(eq(schema.storyboards.episodeId, episodeId), isNull(schema.storyboards.deletedAt)))
     .orderBy(schema.storyboards.storyboardNumber)
   const pending = storyboardIds?.length
     ? sbs.filter(sb => storyboardIds.includes(sb.id))
@@ -85,7 +85,7 @@ export async function startVideoPromptBatch(
           await agent.generate([{
             role: 'user',
             content: `请为分镜 #${sb.storyboardNumber}(ID:${sb.id})生成视频提示词(video_prompt)。视频模型:${videoLabel},请根据该模型的特性和时长限制生成。
-请先调用 read_storyboard_context({ storyboard_id: ${sb.id} }) 读取该分镜详情及相邻分镜摘要（previous_storyboard / next_storyboard）。若存在 previous_storyboard 且同场景，第 1 段必须自然承接上一镜结尾的人物左右画位、姿态、道具位置、门窗与光线状态；若存在 next_storyboard，末段需留出动作惯性、视线或声音交接点。据此生成 video_prompt(第一行是信息头：列出该分镜出场的人物与场景，用 @角色名/@场景名 引用；之后按 3 秒分段换行、用 @角色名/@场景名/@道具名 引用参考素材；段落内允许多镜头切镜，段与段可以是不同景别/角度/对象，但不跨场景，切镜点对齐分镜 description 的【镜头N】结构),然后调用 update_storyboard 保存到分镜 ID:${sb.id}。update_storyboard 参数只传 storyboard_id 和 video_prompt 两个键,不要回传该分镜的其他任何字段,不要重新拆分整集。`,
+请先调用 read_storyboard_context({ storyboard_id: ${sb.id} }) 读取该分镜详情及相邻分镜摘要（previous_storyboard / next_storyboard）。若存在 previous_storyboard 且同场景，第 1 段必须自然承接上一镜结尾的人物左右画位、姿态、道具位置、门窗与光线状态；若存在 next_storyboard，末段需留出动作惯性、视线或声音交接点。据此生成 video_prompt(第 1 行是信息头：列出该分镜出场的人物与场景/道具，用 @角色名/@场景名/@道具名 引用；第 2 行写无字幕约束；之后按真实戏剧与物理动作时长分段换行、用 @角色名/@场景名/@道具名 引用参考素材，兼顾反慢动作与反快进且门外声源与画内手保持物理隔离；段落内允许多镜头切镜，段与段可以是不同景别/角度/对象，但不跨场景，切镜点对齐分镜 description 的【镜头N】结构),然后调用 update_storyboard 保存到分镜 ID:${sb.id}。update_storyboard 参数只传 storyboard_id 和 video_prompt 两个键,不要回传该分镜的其他任何字段,不要重新拆分整集。`,
           }], { maxSteps: 8, requestContext, modelSettings: { maxRetries: 0 } } as any)
           // 以实际落库为准判定成败
           const [fresh] = await db.select().from(schema.storyboards).where(eq(schema.storyboards.id, sb.id))

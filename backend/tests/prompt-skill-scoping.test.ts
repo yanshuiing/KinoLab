@@ -80,3 +80,17 @@ test('POST /scenes/:id/create-reverse-angle creates linked 180-degree sibling an
   assert.equal(b2.data.reused, true)
   assert.equal(b2.data.scene.id, b1.data.scene.id)
 })
+
+test('DEFAULT_PROMPTS and workspace prompts align with current fast-pacing and flexible-segment rules', async () => {
+  const fs = await import('node:fs/promises')
+  const path = await import('node:path')
+  const { DEFAULT_PROMPTS } = await import('../src/agents/index.ts')
+  const sbMd = await fs.readFile(path.resolve('workspace/prompts/storyboard_breaker.md'), 'utf8')
+  const pgMd = await fs.readFile(path.resolve('workspace/prompts/prompt_generator.md'), 'utf8')
+
+  for (const content of [DEFAULT_PROMPTS.storyboard_breaker.instructions, DEFAULT_PROMPTS.prompt_generator.instructions, sbMd, pgMd]) {
+    assert.doesNotMatch(content, /按 3 秒为一段|1-2 个连续 3 秒段/)
+    assert.doesNotMatch(content, /爆点段.*节奏放慢/)
+  }
+  assert.match(sbMd, /6-12 秒/)
+})

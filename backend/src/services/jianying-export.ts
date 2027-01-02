@@ -11,7 +11,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import { DATA_ROOT, STORAGE_ROOT } from '../utils/paths.js'
 import { probeClipStream, resolveTargetCanvas } from './ffmpeg-merge.js'
@@ -124,7 +124,7 @@ export async function exportEpisodeJianyingDraft(
   const [drama] = await db.select().from(schema.dramas).where(eq(schema.dramas.id, episode.dramaId))
 
   let storyboards = await db.select().from(schema.storyboards)
-    .where(eq(schema.storyboards.episodeId, episodeId))
+    .where(and(eq(schema.storyboards.episodeId, episodeId), isNull(schema.storyboards.deletedAt)))
     .orderBy(schema.storyboards.storyboardNumber)
 
   if (storyboardIds?.length) {

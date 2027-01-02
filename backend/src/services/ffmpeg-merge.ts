@@ -5,7 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import { v4 as uuid } from 'uuid'
 import { db, getInsertId, schema } from '../db/index.js'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { now } from '../utils/response.js'
 import { logTaskError, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 import { extractVideoPoster } from '../utils/video-poster.js'
@@ -24,9 +24,22 @@ export interface ClipStreamProbe {
   width: number
   height: number
   pixFmt: string
+  fps?: number
   hasAudio: boolean
+  sampleRate?: number
+  channels?: number
   durationSec: number
   probed?: boolean
+}
+
+function parseProbeFps(raw?: string): number {
+  if (!raw || raw === '0/0') return 0
+  if (raw.includes('/')) {
+    const [n, d] = raw.split('/').map(Number)
+    if (Number.isFinite(n) && Number.isFinite(d) && d > 0) return Math.round((n / d) * 100) / 100
+  }
+  const v = Number(raw)
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0
 }
 
 export interface MergeOptions {
@@ -58,7 +71,10 @@ export function probeClipStream(filePath: string, fallbackDuration = 5): Promise
         width: Number(vStream?.width) || 1280,
         height: Number(vStream?.height) || 720,
         pixFmt: String(vStream?.pix_fmt || 'yuv420p'),
+        fps: parseProbeFps(vStream?.avg_frame_rate) || parseProbeFps(vStream?.r_frame_rate) || 0,
         hasAudio: Boolean(aStream),
+        sampleRate: aStream ? Number(aStream.sample_rate) || 0 : 0,
+        channels: aStream ? Number(aStream.channels) || 0 : 0,
         durationSec: Number.isFinite(rawDur) && rawDur > 0 ? rawDur : Math.max(0.5, fallbackDuration),
         probed: true,
       })
@@ -75,7 +91,10 @@ export function needsNormalizedFilterGraph(probes: ClipStreamProbe[], burnSubtit
     !p.hasAudio ||
     p.width !== first.width ||
     p.height !== first.height ||
-    p.pixFmt !== first.pixFmt,
+    p.pixFmt !== first.pixFmt ||
+    (first.fps && p.fps && Math.abs(p.fps - first.fps) > 0.5) ||
+    (first.sampleRate && p.sampleRate && p.sampleRate !== first.sampleRate) ||
+    (first.channels && p.channels && p.channels !== first.channels),
   )
 }
 
@@ -116,7 +135,7 @@ export async function mergeEpisodeVideos(
   const [episode] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, episodeId))
 
   let storyboards = await db.select().from(schema.storyboards)
-    .where(eq(schema.storyboards.episodeId, episodeId))
+    .where(and(eq(schema.storyboards.episodeId, episodeId), isNull(schema.storyboards.deletedAt)))
     .orderBy(schema.storyboards.storyboardNumber)
 
   if (storyboardIds?.length) {
@@ -200,7 +219,7 @@ async function doMerge(
       // 快速通道：全片段同分辨率、同像素格式且均有音轨
       const listPath = path.join(tempDir, `${uuid()}.txt`)
       tempFilesToClean.push(listPath)
-      const listContent = clips.map(c => `file '${toAbsPath(c.url)}'`).join('\n')
+      const listContent = clips.map(c => `file '${toAbsPath(c.url).replace(/'/g, "'\\''")}'`).join('\n')
       fs.writeFileSync(listPath, listContent, 'utf-8')
 
       await new Promise<void>((resolve, reject) => {
